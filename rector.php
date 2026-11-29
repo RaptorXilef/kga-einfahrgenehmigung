@@ -17,7 +17,6 @@ use Rector\Config\RectorConfig;
 use Rector\DeadCode\Rector\ClassMethod\RemoveUnusedPromotedPropertyRector;
 use Rector\PostRector\Rector\NameImportingPostRector;
 use Rector\PostRector\Rector\UnusedImportRemovingPostRector;
-use Rector\TypeDeclaration\Rector\Property\TypedPropertyFromStrictConstructorRector;
 use Rector\TypeDeclaration\Rector\StmtsAwareInterface\DeclareStrictTypesRector;
 use Rector\ValueObject\PhpVersion;
 
@@ -45,16 +44,15 @@ return RectorConfig::configure()
         phpunit: true, // Erkennt automatisch PHPUnit 12.5 inkl. Code-Quality & Attribute-Migration
     )
     ->withPreparedSets(
-        deadCode: true,        // Entfernt unnötigen Ballast
-        codeQuality: true,     // Schreibt sauberen Code (inkl. instanceof & earlyReturn)
-        typeDeclarations: true,// Maximale Typsicherheit (hilft PHPStan Level max)
-        privatization: true,   // Macht alles privat, was nicht öffentlich sein muss
+        deadCode: true, // Entfernt unnötigen Ballast
+        codeQuality: true, // Schreibt sauberen Code (inkl. instanceof & earlyReturn)
+        codingStyle: true, // Modernisiert Code-Stil & Schreibweisen
+        typeDeclarations: true, // Maximale Typsicherheit (hilft PHPStan Level max)
+        privatization: true, // Macht alles privat, was nicht öffentlich sein muss
     )
-
 
     // 3. Einzelregeln (Explizit für strikte Konstruktoren)
     ->withRules([
-        TypedPropertyFromStrictConstructorRector::class,
         DeclareStrictTypesRector::class,
     ])
 
