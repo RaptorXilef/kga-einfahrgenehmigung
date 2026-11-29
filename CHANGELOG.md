@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.83.3](https://github.com/RaptorXilef/kga-einfahrgenehmigung/compare/v0.83.2...v0.83.3) (2026-11-29)
+
+### 🐛 Bug Fixes
+
+* **rector:** Remove duplicate rule registration and enable codingStyle set ([647330d](https://github.com/RaptorXilef/kga-einfahrgenehmigung/commit/647330d1437828b6c3a6aa12382e69733921d0a1))
+
+### ⚙️ Refactoring
+
+* **rector:** Migrate configuration to modern Rector 2.4 fluent builder syntax ([a9c424f](https://github.com/RaptorXilef/kga-einfahrgenehmigung/commit/a9c424fcfb4b5b1f48f1c838401d75b7f8207c0e))
+
+### 💎 Styling
+
+* **codebase:** Apply automated Rector coding style improvements across 111 files ([e74603b](https://github.com/RaptorXilef/kga-einfahrgenehmigung/commit/e74603b6b16244c1400f4f158273137697b83be5))
+
+### 🧹 Chore / Maintenance
+
+* **deps:** bump shivammathur/setup-php from 2.37.2 to 2.40.0 ([8bc3a9f](https://github.com/RaptorXilef/kga-einfahrgenehmigung/commit/8bc3a9f002e0e436de8d8e0c51baef9dfee6cf02))
+
 ## [0.83.2](https://github.com/RaptorXilef/kga-einfahrgenehmigung/compare/v0.83.1...v0.83.2) (2026-10-22)
 
 ### 📚 Dokumentation
