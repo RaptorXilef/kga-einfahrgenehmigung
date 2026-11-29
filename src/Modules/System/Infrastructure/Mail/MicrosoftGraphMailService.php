@@ -84,8 +84,8 @@ final class MicrosoftGraphMailService extends AbstractMailService
             $provider->getParsedResponse($request);
 
             return true;
-        } catch (Throwable $e) {
-            return 'Microsoft Graph API Fehler: ' . $e->getMessage();
+        } catch (Throwable $throwable) {
+            return 'Microsoft Graph API Fehler: ' . $throwable->getMessage();
         }
     }
 }

@@ -39,6 +39,7 @@ final readonly class DatenschutzAction implements ViewActionInterface
             if (!\is_array($sec)) {
                 continue;
             }
+
             $sections[] = new DatenschutzSectionViewDto(
                 title: (string) ($sec['title'] ?? ''),
                 text: (string) ($sec['text'] ?? ''),

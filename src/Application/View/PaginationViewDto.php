@@ -88,6 +88,7 @@ final readonly class PaginationViewDto
             for ($i = 1; $i <= 1 + ($adjacents * 2); ++$i) {
                 $rawPages[] = $i;
             }
+
             $rawPages[] = '...';
             $rawPages[] = $totalPages;
         } elseif ($totalPages - $currentPage <= $adjacents + 1) {
@@ -102,6 +103,7 @@ final readonly class PaginationViewDto
             for ($i = $currentPage - $adjacents; $i <= $currentPage + $adjacents; ++$i) {
                 $rawPages[] = $i;
             }
+
             $rawPages[] = '...';
             $rawPages[] = $totalPages;
         }

@@ -29,6 +29,7 @@ final readonly class HtmlResponse implements ResponseInterface
             if (\session_status() === \PHP_SESSION_ACTIVE) {
                 \session_write_close();
             }
+
             \fastcgi_finish_request();
 
             return;

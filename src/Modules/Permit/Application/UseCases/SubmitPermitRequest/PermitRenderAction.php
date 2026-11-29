@@ -87,6 +87,7 @@ final readonly class PermitRenderAction implements ViewActionInterface
             if (!($vData['active'] ?? true) && $activeVehicleType !== $val) {
                 continue;
             }
+
             $isSelected = $activeVehicleType === $val;
             $vehicleOptions[] = [
                 'value' => (string) $val,
@@ -207,6 +208,7 @@ final readonly class PermitRenderAction implements ViewActionInterface
                 } else {
                     $finalLink = \rtrim($baseUrl, '/') . '/' . \ltrim($rawLink, '/');
                 }
+
                 $linkHtml = '<a href="' . \htmlspecialchars($finalLink) .
                     '" target="_blank" class="u-text-link u-font-semibold">$1</a>';
                 $renderedLabel = (string) \preg_replace('/\[(.*?)\]/', $linkHtml, $cleanLabel);

@@ -47,6 +47,7 @@ final readonly class TemplateRenderer
         if (\str_ends_with($path, '.php')) {
             $path = \substr($path, 0, -4);
         }
+
         $currentRoute = $path === '' ? 'index' : $path;
 
         // 2. Metriken für den Footer vorbereiten (Logik aus PHTML entfernt)
@@ -96,6 +97,7 @@ final readonly class TemplateRenderer
             if (!\is_array($group)) {
                 continue;
             }
+
             $gid = (string) ($group['id'] ?? '');
             $isRequired = (bool) ($group['required'] ?? false);
             $consentGroups[] = [

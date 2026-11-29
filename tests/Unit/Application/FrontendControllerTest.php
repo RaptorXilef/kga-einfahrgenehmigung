@@ -48,6 +48,7 @@ final class FrontendControllerTest extends TestCase
         if (\session_status() === \PHP_SESSION_NONE) {
             \session_start();
         }
+
         $_SESSION = [];
 
         $uniq = \uniqid();

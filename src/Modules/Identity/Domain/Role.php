@@ -28,6 +28,7 @@ final class Role
         if ($trimmed === '') {
             throw new DomainException('Der Rollenname darf nicht leer sein.');
         }
+
         $this->name = $trimmed;
     }
 

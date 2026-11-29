@@ -49,8 +49,8 @@ final readonly class CreateBackupAction implements ActionInterface, RequiresPerm
             $filename = $this->backupService->createBackup($target);
             $this->auditLogger->log('SYSTEM_BACKUP_CREATE', "Manuelles Backup '{$filename}' (Ziel: {$target}) erstellt.");
             $this->sessionManager->addFlash('success', "Backup '{$filename}' wurde erfolgreich erstellt.");
-        } catch (Throwable $e) {
-            $this->sessionManager->addFlash('error', 'Backup fehlgeschlagen: ' . $e->getMessage());
+        } catch (Throwable $throwable) {
+            $this->sessionManager->addFlash('error', 'Backup fehlgeschlagen: ' . $throwable->getMessage());
         }
 
         return new RedirectResponse('admin?focus=tab-backup');

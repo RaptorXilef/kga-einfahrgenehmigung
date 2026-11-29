@@ -216,6 +216,7 @@ final readonly class GetDashboardStatsHandler implements QueryHandlerInterface
             if ($count === 0) {
                 continue;
             }
+
             if ($typeKey === '__legacy__') {
                 $periodVehicleStats[] = ['count' => $count, 'label' => 'Sonstige / Ehem.', 'icon' => 'assets/img/icons/warning.webp'];
             } else {
@@ -239,6 +240,7 @@ final readonly class GetDashboardStatsHandler implements QueryHandlerInterface
                 if ($count === 0) {
                     continue;
                 }
+
                 if ($tKey === '__legacy__') {
                     $item = ['count' => $count, 'label' => 'Sonstige', 'icon' => 'assets/img/icons/warning.webp'];
                 } else {
@@ -249,6 +251,7 @@ final readonly class GetDashboardStatsHandler implements QueryHandlerInterface
                         'icon' => (string) ($tCfg['icon'] ?? ''),
                     ];
                 }
+
                 $statsForYear[] = $item;
 
                 $imgHtml = $item['icon'] !== ''

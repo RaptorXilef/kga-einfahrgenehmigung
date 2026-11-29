@@ -50,6 +50,7 @@ final readonly class GetAuditLogsDataHandler implements QueryHandlerInterface
 
         $stmtCount = $this->pdo->prepare("SELECT COUNT(*) FROM `{$table}` {$where}");
         $stmtCount->execute($params);
+
         $total = (int) $stmtCount->fetchColumn();
 
         $sql = "SELECT * FROM `{$table}` {$where} ORDER BY created_at DESC LIMIT {$safeLimit} OFFSET {$offset}";

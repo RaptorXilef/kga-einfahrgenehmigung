@@ -39,8 +39,8 @@ final readonly class UserRenameAction implements ActionInterface, RequiresPermis
     {
         try {
             $dto = UserRenameRequest::fromArray($request->post);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('users');
         }
@@ -52,8 +52,8 @@ final readonly class UserRenameAction implements ActionInterface, RequiresPermis
             $this->sessionManager->addFlash('success', 'Login-Name aktualisiert.');
 
             return new RedirectResponse('users');
-        } catch (DomainException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (DomainException $domainException) {
+            $this->sessionManager->addFlash('error', $domainException->getMessage());
 
             return new RedirectResponse('users');
         }

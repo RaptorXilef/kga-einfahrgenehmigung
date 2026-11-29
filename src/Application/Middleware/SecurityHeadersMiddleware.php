@@ -45,7 +45,7 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
             $isLocal = \str_ends_with($host, '.local')
                 || $host === 'localhost'
                 || $host === '127.0.0.1'
-                || \php_sapi_name() === 'cli';
+                || \PHP_SAPI === 'cli';
 
             $protocol = isset($request->server['HTTPS']) && $request->server['HTTPS'] === 'on' ? 'https://' : 'http://';
 

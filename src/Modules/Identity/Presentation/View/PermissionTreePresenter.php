@@ -48,6 +48,7 @@ final class PermissionTreePresenter
                     </label>
                     HTML;
             }
+
             $controlsHtml .= '</div>';
 
             $childrenHtml = $hasChildren ? self::renderTree($node['children'], $rolePerms, $depth + 1, $asset) : '';

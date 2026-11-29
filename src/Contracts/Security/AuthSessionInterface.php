@@ -30,6 +30,7 @@ interface AuthSessionInterface
     public function getHistoryEmail(): ?string;
 
     public function clearHistoryEmail(): void;
+
     // ------------------------------------
 
     public function regenerate(): void;

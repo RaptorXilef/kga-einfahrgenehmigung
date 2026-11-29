@@ -20,9 +20,11 @@ final class BankImportReportPresenter
         if ($result->successDetails !== []) {
             $htmlDetails[] = '<div class="u-margin-bottom-s"><img src="' . $safeBaseUrl . 'assets/img/icons/success.webp" class="c-icon c-icon--inline" alt="" loading="lazy"> <strong>Freigeschaltet:</strong>' . self::formatList($result->successDetails) . '</div>';
         }
+
         if ($result->skippedDetails !== []) {
             $htmlDetails[] = '<div class="u-margin-bottom-s"><img src="' . $safeBaseUrl . 'assets/img/icons/skip.webp" class="c-icon c-icon--inline" alt="" loading="lazy"> <strong>Übersprungen:</strong>' . self::formatList($result->skippedDetails) . '</div>';
         }
+
         if ($result->errorDetails !== []) {
             $htmlDetails[] = '<div class="u-margin-bottom-s"><img src="' . $safeBaseUrl . 'assets/img/icons/warning.webp" class="c-icon c-icon--inline" alt="" loading="lazy"> <strong>Fehlerhaft / Prüfen:</strong>' . self::formatList($result->errorDetails) . '</div>';
         }
@@ -47,6 +49,7 @@ final class BankImportReportPresenter
                 foreach ((array) $items as $item) {
                     $html .= '<li>' . \htmlspecialchars((string) $item) . '</li>';
                 }
+
                 $html .= '</ul></li>';
             }
         }

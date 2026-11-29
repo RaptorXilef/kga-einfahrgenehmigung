@@ -108,8 +108,8 @@ final readonly class AnalyzeBankImportAction implements ActionInterface, Require
             } else {
                 $this->sessionManager->addFlash('error', $result->message);
             }
-        } catch (Throwable $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (Throwable $throwable) {
+            $this->sessionManager->addFlash('error', $throwable->getMessage());
         }
 
         return new RedirectResponse('admin?focus=tab-finance');

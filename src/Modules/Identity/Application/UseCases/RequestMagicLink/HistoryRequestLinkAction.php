@@ -32,8 +32,8 @@ final readonly class HistoryRequestLinkAction implements ActionInterface
     {
         try {
             $dto = HistoryRequestLinkRequest::fromRequest($request);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('history');
         }

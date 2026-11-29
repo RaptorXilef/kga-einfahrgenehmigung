@@ -48,9 +48,9 @@ final readonly class RunUpdateMigrationsAction implements ActionInterface, Requi
             }
 
             return new RedirectResponse('admin');
-        } catch (Throwable $e) {
-            \error_log('Manual Update Migration Error: ' . $e->getMessage() . "\n" . $e->getTraceAsString());
-            $this->sessionManager->addFlash('error', 'Fehler bei der Ausführung: ' . $e->getMessage());
+        } catch (Throwable $throwable) {
+            \error_log('Manual Update Migration Error: ' . $throwable->getMessage() . "\n" . $throwable->getTraceAsString());
+            $this->sessionManager->addFlash('error', 'Fehler bei der Ausführung: ' . $throwable->getMessage());
 
             return new RedirectResponse('admin');
         }

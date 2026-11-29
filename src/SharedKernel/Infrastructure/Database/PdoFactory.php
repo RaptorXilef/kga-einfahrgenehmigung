@@ -53,11 +53,11 @@ final class PdoFactory
             } else {
                 $pdo = new PDO($dsnWithDb, (string) $db['user'], (string) $db['pass'], $options);
             }
-        } catch (PDOException $e) {
-            $mysqlErrorCode = $e->errorInfo[1] ?? null;
+        } catch (PDOException $pdoException) {
+            $mysqlErrorCode = $pdoException->errorInfo[1] ?? null;
 
             if ((int) $mysqlErrorCode !== 1049) {
-                \error_log('MySQL Connection Error: ' . $e->getMessage());
+                \error_log('MySQL Connection Error: ' . $pdoException->getMessage());
 
                 return null;
             }

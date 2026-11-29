@@ -95,11 +95,13 @@ final readonly class PdoMailQueueRepository implements MailQueueRepositoryInterf
                 if (!\is_array($item)) {
                     continue;
                 }
+
                 /** @var array<string, mixed> $validItem */
                 $validItem = $item;
                 if (!$this->processSingleMailJob($validItem, $processor)) {
                     continue;
                 }
+
                 ++$sentCount;
             }
         } finally {
@@ -131,10 +133,10 @@ final readonly class PdoMailQueueRepository implements MailQueueRepositoryInterf
             $this->delete($idStr);
 
             return true;
-        } catch (Throwable $t) {
+        } catch (Throwable $throwable) {
             $rootPath = \rtrim($this->config->getString('root_path', ''), '/\\');
             $logPath = $rootPath . '/logs/mail_queue_errors.log';
-            $logMsg = '[' . $this->clock->now()->format('d-M-Y H:i:s e') . "] MailQueue Error [ID {$idStr}]: " . $t->getMessage() . "\n";
+            $logMsg = '[' . $this->clock->now()->format('d-M-Y H:i:s e') . "] MailQueue Error [ID {$idStr}]: " . $throwable->getMessage() . "\n";
             @\file_put_contents($logPath, $logMsg, \FILE_APPEND | \LOCK_EX);
 
             $origAttempts = $attempts - 100 + 1;

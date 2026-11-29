@@ -84,6 +84,7 @@ final readonly class ProcessBankImportHandler implements CommandWithResultHandle
             if ($index === 0) {
                 continue;
             }
+
             if (\count($row) === 1 && ($row[0] === null || \trim((string) $row[0]) === '')) {
                 continue;
             }
@@ -376,6 +377,7 @@ final readonly class ProcessBankImportHandler implements CommandWithResultHandle
                     $this->infrastructure->writeLog("[Code {$permitId}] KRITISCHER FEHLER: Konnte Status für '{$ownerName}' nicht auf Bezahlt setzen.", $runLogs);
                     $fehlerhaftStorage[] = "{$permitId} ({$ownerName})";
                 }
+
                 continue;
             }
 
@@ -436,9 +438,11 @@ final readonly class ProcessBankImportHandler implements CommandWithResultHandle
         if ($skippedNotInCsv !== []) {
             $uebersprungenDetails['Fehlt auf Auszug (in CSV)'] = $skippedNotInCsv;
         }
+
         if ($skippedAlreadyPaid !== []) {
             $uebersprungenDetails['Bereits verbucht'] = $skippedAlreadyPaid;
         }
+
         if ($skippedNotInDb !== []) {
             $uebersprungenDetails['Unbekannter Code in CSV'] = $skippedNotInDb;
         }
@@ -447,12 +451,15 @@ final readonly class ProcessBankImportHandler implements CommandWithResultHandle
         if ($fehlerhaftPartial !== []) {
             $fehlerhaftDetails['Zu geringer Betrag'] = $fehlerhaftPartial;
         }
+
         if ($fehlerhaftOverpaid !== []) {
             $fehlerhaftDetails['Zu hoher Betrag (Prüfung in To-Do)'] = $fehlerhaftOverpaid;
         }
+
         if ($fehlerhaftStorage !== []) {
             $fehlerhaftDetails['Speicherfehler'] = $fehlerhaftStorage;
         }
+
         if ($unlesbareZeilenDetails !== []) {
             $fehlerhaftDetails['CSV-Lesefehler'] = $unlesbareZeilenDetails;
         }
@@ -713,6 +720,7 @@ final readonly class ProcessBankImportHandler implements CommandWithResultHandle
             if (!isset($allRecords[$code])) {
                 continue;
             }
+
             $rec = $allRecords[$code];
             $expectedSum += (float) $rec['preis'];
 
@@ -761,9 +769,11 @@ final readonly class ProcessBankImportHandler implements CommandWithResultHandle
                 if ($samePlot) {
                     $relationReasons[] = 'Gleiche Parzelle';
                 }
+
                 if ($sameName) {
                     $relationReasons[] = 'Gleicher Name';
                 }
+
                 if ($samePlate) {
                     $relationReasons[] = 'Gleiches Kfz';
                 }
@@ -794,6 +804,7 @@ final readonly class ProcessBankImportHandler implements CommandWithResultHandle
             if ($a['isDirectMatch'] !== $b['isDirectMatch']) {
                 return $a['isDirectMatch'] ? -1 : 1;
             }
+
             if (($a['status'] === 'offen') !== ($b['status'] === 'offen')) {
                 return $a['status'] === 'offen' ? -1 : 1;
             }
@@ -855,6 +866,7 @@ final readonly class ProcessBankImportHandler implements CommandWithResultHandle
             if (\mb_strlen($part, 'UTF-8') < 2 || \in_array($part, ['dr', 'prof', 'herr', 'frau', 'fam', 'familie', 'dipl', 'ing'], true)) {
                 continue;
             }
+
             $tokens[] = $part;
         }
 

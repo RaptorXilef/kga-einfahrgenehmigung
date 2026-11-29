@@ -36,6 +36,7 @@ final readonly class GetGeneratorToolsDataHandler implements QueryHandlerInterfa
             if ($query->auth->hasPermission("template.$key")) {
                 $allowedTemplates[] = ['value' => $key, 'label' => $tpl['label']];
             }
+
             $tplMetadata[$key] = [
                 'days' => $tpl['days'],
                 'type' => $tpl['type'],
@@ -57,6 +58,7 @@ final readonly class GetGeneratorToolsDataHandler implements QueryHandlerInterfa
 
             $customPurposes[] = $z;
         }
+
         \sort($customPurposes);
 
         $standardPurposesOptions = [];

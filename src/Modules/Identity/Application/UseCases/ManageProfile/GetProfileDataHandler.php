@@ -39,6 +39,7 @@ final readonly class GetProfileDataHandler implements QueryHandlerInterface
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute(['id' => $query->userId]);
+
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         $username = \is_array($row) && isset($row['username']) ? (string) $row['username'] : 'Unbekannt';

@@ -36,6 +36,7 @@ final class PermitA4Presenter
         if ($cleanBaseUrl === '') {
             throw new RuntimeException('Sicherheits-Abbruch: "base_url" fehlt für die PDF/E-Mail-Generierung.');
         }
+
         $safeBaseUrl = $cleanBaseUrl . '/';
 
         $isPermanent = \str_contains(\strtolower($templateKey), 'perm');

@@ -28,10 +28,10 @@ final class JsonHelper implements JsonHelperInterface
                 512,
                 \JSON_THROW_ON_ERROR,
             );
-        } catch (JsonException $e) {
+        } catch (JsonException $jsonException) {
             throw new RuntimeException('Kritischer Fehler: JSON-Datenstruktur ist korrupt (' .
-                $e->getMessage() .
-                '). System-Halt zum Schutz vor Datenverlust.', $e->getCode(), $e);
+                $jsonException->getMessage() .
+                '). System-Halt zum Schutz vor Datenverlust.', $jsonException->getCode(), $jsonException);
         }
     }
 

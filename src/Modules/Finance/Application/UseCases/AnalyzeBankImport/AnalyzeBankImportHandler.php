@@ -56,12 +56,15 @@ final readonly class AnalyzeBankImportHandler implements QueryHandlerInterface
                 if (\str_contains($h, 'zweck') || \str_contains($h, 'remittance') || \str_contains($h, 'betreff')) {
                     $guessedId = $idx;
                 }
+
                 if (\str_contains($h, 'betrag') || \str_contains($h, 'amount') || \str_contains($h, 'umsatz')) {
                     $guessedAmount = $idx;
                 }
+
                 if (\str_contains($h, 'buchungstag') || \str_contains($h, 'valuta') || \str_contains($h, 'date')) {
                     $guessedDate = $idx;
                 }
+
                 if (
                     \str_contains($h, 'zahlungspflicht')
                     || \str_contains($h, 'auftraggeber')
@@ -72,6 +75,7 @@ final readonly class AnalyzeBankImportHandler implements QueryHandlerInterface
                 ) {
                     $guessedSender = $idx;
                 }
+
                 if (!\str_contains($h, 'waehrung') && !\str_contains($h, 'währung') && !\str_contains($h, 'currency')) {
                     continue;
                 }
@@ -88,8 +92,8 @@ final readonly class AnalyzeBankImportHandler implements QueryHandlerInterface
                 guessedSender: $guessedSender,
                 guessedCurrency: $guessedCurrency,
             );
-        } catch (Exception $e) {
-            \error_log('AnalyzeBankImportHandler Error: ' . $e->getMessage());
+        } catch (Exception $exception) {
+            \error_log('AnalyzeBankImportHandler Error: ' . $exception->getMessage());
 
             return new BankImportAnalysisDto([], []);
         }

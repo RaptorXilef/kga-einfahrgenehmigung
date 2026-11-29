@@ -23,6 +23,7 @@ final class ApiCsrfMiddlewareTest extends TestCase
         if (\session_status() === \PHP_SESSION_NONE) {
             \session_start();
         }
+
         $_SESSION = [];
     }
 

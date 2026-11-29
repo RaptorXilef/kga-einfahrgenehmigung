@@ -22,6 +22,7 @@ final readonly class HistorySubmitCodeRequest
         if ($code === '') {
             throw ValidationException::withMessage('Bitte geben Sie den 6-stelligen Code ein.');
         }
+
         $ip = $request->getIp();
 
         return new self($code, $ip);

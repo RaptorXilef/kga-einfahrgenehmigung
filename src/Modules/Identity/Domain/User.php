@@ -25,6 +25,7 @@ final class User
         if (\trim($newUsername) === '') {
             throw new DomainException('Der Benutzername darf nicht leer sein.');
         }
+
         $this->username = \trim($newUsername);
     }
 
@@ -33,6 +34,7 @@ final class User
         if (\trim($newRoleId) === '') {
             throw new DomainException('Die Rollen-ID darf nicht leer sein.');
         }
+
         $this->roleId = \trim($newRoleId);
     }
 
@@ -52,6 +54,7 @@ final class User
         if (\strlen($newPassword) < 8) {
             throw new DomainException('Das neue Passwort muss mindestens 8 Zeichen lang sein.');
         }
+
         $this->passwordHash = \password_hash($newPassword, \PASSWORD_DEFAULT);
     }
 

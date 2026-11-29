@@ -23,9 +23,11 @@ final readonly class UserResetPasswordRequest
         if ($userId === '') {
             throw ValidationException::withMessage('Fehler: Keine Benutzer-ID übergeben.');
         }
+
         if ($pw1 !== $pw2) {
             throw ValidationException::withMessage('Fehler: Passwörter nicht identisch.');
         }
+
         if (\strlen($pw1) < 8) {
             throw ValidationException::withMessage('Fehler: Passwort muss mindestens 8 Zeichen lang sein.');
         }

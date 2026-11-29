@@ -66,8 +66,8 @@ final readonly class ProcessBankImportAction implements ActionInterface, Require
             }
 
             return new RedirectResponse('admin?focus=tab-finance');
-        } catch (Throwable $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (Throwable $throwable) {
+            $this->sessionManager->addFlash('error', $throwable->getMessage());
 
             return new RedirectResponse('admin?focus=tab-finance');
         }

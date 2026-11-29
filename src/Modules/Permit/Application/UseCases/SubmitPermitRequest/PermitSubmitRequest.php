@@ -60,9 +60,11 @@ final readonly class PermitSubmitRequest
         if ($email !== '' && !\filter_var($email, \FILTER_VALIDATE_EMAIL)) {
             throw ValidationException::withMessage('Die eingegebene E-Mail-Adresse ist ungültig.');
         }
+
         if ($parzelle === '') {
             throw ValidationException::withMessage('Bitte geben Sie eine Parzelle an.');
         }
+
         if ($datumVon === '' || $datumBis === '') {
             throw ValidationException::withMessage('Bitte geben Sie einen Gültigkeitszeitraum an.');
         }
@@ -84,13 +86,14 @@ final readonly class PermitSubmitRequest
             if ($dtVon->setTime(0, 0, 0) < $today) {
                 throw ValidationException::withMessage('Das Startdatum darf nicht in der Vergangenheit liegen.');
             }
+
             if ($dtBis->setTime(0, 0, 0) < $dtVon->setTime(0, 0, 0)) {
                 throw ValidationException::withMessage('Das Enddatum darf nicht vor dem Startdatum liegen.');
             }
-        } catch (Exception $e) {
+        } catch (Exception $exception) {
             // Reiche unsere eigenen Validierungs-Fehler sauber weiter
-            if ($e instanceof ValidationException) {
-                throw $e;
+            if ($exception instanceof ValidationException) {
+                throw $exception;
             }
 
             // Fange generische PHP-Exceptions (z.B. bei ungültigen Datumstexten wie "Apfel") ab
@@ -108,8 +111,8 @@ final readonly class PermitSubmitRequest
             if ($kennzeichen !== '') {
                 new LicensePlate($kennzeichen);
             }
-        } catch (InvalidArgumentException $e) {
-            throw ValidationException::withMessage($e->getMessage());
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            throw ValidationException::withMessage($invalidArgumentException->getMessage());
         }
 
         return new self(

@@ -39,8 +39,8 @@ final readonly class UserUploadAvatarAction implements ActionInterface, Requires
     {
         try {
             $dto = UploadUserAvatarRequest::fromRequest($request->post, $request->files);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('users');
         }

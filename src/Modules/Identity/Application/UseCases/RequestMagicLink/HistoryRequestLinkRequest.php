@@ -22,6 +22,7 @@ final readonly class HistoryRequestLinkRequest
         if ($email === '' || !\filter_var($email, \FILTER_VALIDATE_EMAIL)) {
             throw ValidationException::withMessage('Bitte geben Sie eine gültige E-Mail-Adresse ein.');
         }
+
         $ip = $request->getIp();
 
         return new self($email, $ip);

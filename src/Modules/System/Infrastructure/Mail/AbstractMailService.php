@@ -127,6 +127,7 @@ abstract class AbstractMailService implements MailLogInterface, MailServiceInter
         );
         $cutoffStmt->bindValue(':offset', $maxEntries, PDO::PARAM_INT);
         $cutoffStmt->execute();
+
         $cutoffTimestamp = $cutoffStmt->fetchColumn();
 
         if (!\is_string($cutoffTimestamp) || $cutoffTimestamp === '') {
@@ -149,6 +150,7 @@ abstract class AbstractMailService implements MailLogInterface, MailServiceInter
 
         $stmt = $this->pdo->prepare("SELECT * FROM `{$table}` WHERE timestamp = :ts LIMIT 1");
         $stmt->execute(['ts' => $timestamp]);
+
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return \is_array($row) ? $this->mapRowToLogEntry($row) : null;

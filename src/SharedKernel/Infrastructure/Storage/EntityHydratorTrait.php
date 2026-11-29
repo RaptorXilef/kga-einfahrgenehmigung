@@ -74,6 +74,7 @@ trait EntityHydratorTrait
             if (\array_key_exists($key, $data)) {
                 continue;
             }
+
             $data[$key] = $val;
         }
 

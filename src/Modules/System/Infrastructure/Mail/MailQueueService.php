@@ -36,6 +36,7 @@ final readonly class MailQueueService implements MailServiceInterface
                     'content_base64' => \base64_encode($att['content']),
                 ];
             }
+
             $data['_attachments'] = $safeAtt;
         }
 
@@ -68,6 +69,7 @@ final readonly class MailQueueService implements MailServiceInterface
                         'content' => \base64_decode((string) $att['content_base64'], true),
                     ];
                 }
+
                 unset($dat['_attachments']);
             }
 

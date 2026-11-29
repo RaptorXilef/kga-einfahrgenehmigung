@@ -20,6 +20,7 @@ use Override;
 final readonly class RateLimiter implements RateLimiterInterface
 {
     private const int MAX_ATTEMPTS = 5;
+
     private const int LOCKOUT_MINUTES = 15;
 
     public function __construct(

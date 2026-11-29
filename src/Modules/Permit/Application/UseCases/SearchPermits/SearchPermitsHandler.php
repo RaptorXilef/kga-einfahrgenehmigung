@@ -41,6 +41,7 @@ final readonly class SearchPermitsHandler implements QueryHandlerInterface
 
                 $validTplKeys[] = $k;
             }
+
             if ($validTplKeys === []) {
                 return new SearchPermitsResultDto(items: [], total: 0);
             }
@@ -78,6 +79,7 @@ final readonly class SearchPermitsHandler implements QueryHandlerInterface
                 $statusCond = ' AND bis < ?';
                 $statusBinds[] = $today;
             }
+
             $sqlParts[] = "SELECT $baseCols, 0 AS is_archived FROM permits WHERE $whereStr$statusCond";
             $allBinds = \array_merge($allBinds, $binds, $statusBinds);
         }
@@ -97,6 +99,7 @@ final readonly class SearchPermitsHandler implements QueryHandlerInterface
         $countSql = "SELECT COUNT(*) FROM ({$unionSql}) AS combined_count";
         $stmtCount = $this->pdo->prepare($countSql);
         $stmtCount->execute($allBinds);
+
         $total = (int) $stmtCount->fetchColumn();
 
         if ($total === 0) {

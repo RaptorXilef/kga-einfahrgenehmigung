@@ -53,9 +53,9 @@ final readonly class VerificationAction implements ActionInterface
             }
 
             return new RedirectResponse('check?code=' . $resultTokenOrCode . '&verified=1');
-        } catch (DomainException $e) {
+        } catch (DomainException $domainException) {
             $this->rateLimiter->recordFailedAttempt($ip);
-            $this->sessionManager->addFlash('error', $e->getMessage());
+            $this->sessionManager->addFlash('error', $domainException->getMessage());
 
             return new RedirectResponse('verify?error=1');
         }

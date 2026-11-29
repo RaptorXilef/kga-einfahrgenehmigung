@@ -40,6 +40,7 @@ final readonly class GetDashboardPermitsHandler implements QueryHandlerInterface
 
                 $validTplKeys[] = $k;
             }
+
             if ($validTplKeys === []) {
                 return new DashboardPermitsResultDto([], [], [], [], 0, 0, 0, 0, 0);
             }
@@ -79,6 +80,7 @@ final readonly class GetDashboardPermitsHandler implements QueryHandlerInterface
 
         $stmt = $this->pdo->prepare($sqlCountPermits);
         $stmt->execute(\array_merge($dateCountBinds, $binds));
+
         $counts1 = $stmt->fetch(PDO::FETCH_ASSOC);
 
         $sqlCountArchive = "SELECT
@@ -89,10 +91,12 @@ final readonly class GetDashboardPermitsHandler implements QueryHandlerInterface
 
         $stmt = $this->pdo->prepare($sqlCountArchive);
         $stmt->execute(\array_merge($dateCountBinds, $archiveBinds));
+
         $counts2 = $stmt->fetch(PDO::FETCH_ASSOC);
 
         $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM permits_cancelled WHERE {$whereStr}");
         $stmt->execute($binds);
+
         $countCancelled = (int) $stmt->fetchColumn();
 
         $c1 = \is_array($counts1) ? $counts1 : [];

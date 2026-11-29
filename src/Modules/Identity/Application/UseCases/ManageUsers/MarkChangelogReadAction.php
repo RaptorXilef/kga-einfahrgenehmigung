@@ -29,8 +29,8 @@ final readonly class MarkChangelogReadAction implements ActionInterface
     {
         try {
             $dto = MarkChangelogReadRequest::fromArray($request->post);
-        } catch (ValidationException $e) {
-            return JsonResponse::error($e->getMessage(), 400);
+        } catch (ValidationException $validationException) {
+            return JsonResponse::error($validationException->getMessage(), 400);
         }
 
         $userId = $this->auth->getUserId();

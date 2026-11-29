@@ -31,8 +31,8 @@ final readonly class HistorySubmitCodeAction implements ActionInterface
     {
         try {
             $dto = HistorySubmitCodeRequest::fromRequest($request);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('history?sent=1');
         }
@@ -45,8 +45,8 @@ final readonly class HistorySubmitCodeAction implements ActionInterface
             $this->auditLogger->log('USER_HISTORY_LOGIN', "Pächter (Email: {$verifiedEmail}) hat sich im Genehmigungsverlauf eingeloggt.");
 
             return new RedirectResponse('history');
-        } catch (DomainException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (DomainException $domainException) {
+            $this->sessionManager->addFlash('error', $domainException->getMessage());
 
             return new RedirectResponse('history?sent=1');
         }

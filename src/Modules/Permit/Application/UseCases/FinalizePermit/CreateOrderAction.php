@@ -31,8 +31,8 @@ final readonly class CreateOrderAction implements ActionInterface
     {
         try {
             $dto = CreateOrderRequest::fromArray($request->post);
-        } catch (ValidationException $e) {
-            return JsonResponse::error($e->getMessage());
+        } catch (ValidationException $validationException) {
+            return JsonResponse::error($validationException->getMessage());
         }
 
         try {
@@ -48,8 +48,8 @@ final readonly class CreateOrderAction implements ActionInterface
             }
 
             return JsonResponse::error('PayPal Error', 500);
-        } catch (Throwable $e) {
-            return JsonResponse::error($e->getMessage());
+        } catch (Throwable $throwable) {
+            return JsonResponse::error($throwable->getMessage());
         }
     }
 }

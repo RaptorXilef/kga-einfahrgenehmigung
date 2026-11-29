@@ -46,8 +46,8 @@ final readonly class TogglePermitSuspensionAction implements ActionInterface, Re
     {
         try {
             $dto = PermitToggleSuspensionRequest::fromArray($request->post);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('admin');
         }
@@ -61,8 +61,8 @@ final readonly class TogglePermitSuspensionAction implements ActionInterface, Re
 
             $this->auditLogger->log('PERMIT_SUSPENSION', "Genehmigung '{$dto->code}' wurde {$actionStr}. Grund: {$dto->reason}");
             $this->sessionManager->addFlash('success', $msg);
-        } catch (DomainException $e) {
-            $this->sessionManager->addFlash('error', 'Fehler: ' . $e->getMessage());
+        } catch (DomainException $domainException) {
+            $this->sessionManager->addFlash('error', 'Fehler: ' . $domainException->getMessage());
         }
 
         return new RedirectResponse('admin');

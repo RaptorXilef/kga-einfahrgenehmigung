@@ -10,6 +10,7 @@ $appRoot = (function (): string {
         if (\file_exists($dir . '/vendor/autoload.php')) {
             return $dir;
         }
+
         $dir = \dirname($dir);
     }
 

@@ -52,6 +52,7 @@ final readonly class HolidayService
             if (!isset($slot[0], $slot[1])) {
                 continue;
             }
+
             if ($currentTime >= $slot[0] && $currentTime <= $slot[1]) {
                 return true;
             }
@@ -112,6 +113,7 @@ final readonly class HolidayService
                     if (!isset($slot[0], $slot[1])) {
                         continue;
                     }
+
                     $slotStart = $current->setTime((int) \substr((string) $slot[0], 0, 2), (int) \substr((string) $slot[0], 3, 2));
 
                     // Wenn der Slot heute ist, muss er in der Zukunft liegen
@@ -120,6 +122,7 @@ final readonly class HolidayService
                     }
                 }
             }
+
             // Nächster Tag, Start um 00:00 Uhr
             $current = $current->modify('+1 day')->setTime(0, 0);
         }
@@ -151,6 +154,7 @@ final readonly class HolidayService
             if (!isset($slot[0], $slot[1])) {
                 continue;
             }
+
             $text[] = $slot[0] . ' - ' . $slot[1] . ' Uhr';
         }
 
@@ -206,6 +210,7 @@ final readonly class HolidayService
                 if ($date < $von->setTime(0, 0, 0) || $date > $bis->setTime(23, 59, 59)) {
                     continue;
                 }
+
                 $holidays[] = $date->format('Y-m-d');
             }
         }
@@ -331,6 +336,7 @@ final readonly class HolidayService
             if ($parsedDate === false) {
                 $parsedDate = DateTimeImmutable::createFromFormat('d.m.Y', $customDateStr);
             }
+
             if ($parsedDate === false) {
                 continue;
             }
@@ -388,6 +394,7 @@ final readonly class HolidayService
         ) {
             $holidays[] = $year . '-01-06'; // Heilige Drei Könige
         }
+
         if (
             \in_array($state, [
                 'Berlin',
@@ -396,6 +403,7 @@ final readonly class HolidayService
         ) {
             $holidays[] = $year . '-03-08'; // Frauentag
         }
+
         if (
             \in_array($state, [
                 'Baden-Württemberg',
@@ -408,6 +416,7 @@ final readonly class HolidayService
         ) {
             $holidays[] = $easter->modify('+60 days')->format('Y-m-d'); // Fronleichnam
         }
+
         if (
             \in_array($state, [
                 'Saarland',
@@ -416,9 +425,11 @@ final readonly class HolidayService
         ) {
             $holidays[] = $year . '-08-15'; // Mariä Himmelfahrt
         }
+
         if ($state === 'Thüringen') {
             $holidays[] = $year . '-09-20'; // Weltkindertag
         }
+
         if (
             \in_array($state, [
                 'Brandenburg',
@@ -434,6 +445,7 @@ final readonly class HolidayService
         ) {
             $holidays[] = $year . '-10-31'; // Reformationstag
         }
+
         if (
             \in_array($state, [
                 'Baden-Württemberg',
@@ -445,6 +457,7 @@ final readonly class HolidayService
         ) {
             $holidays[] = $year . '-11-01'; // Allerheiligen
         }
+
         if ($state === 'Sachsen') {
             // Buß- und Bettag: Mittwoch vor dem 23. November
             $holidays[] = (new DateTimeImmutable("$year-11-23", new DateTimeZone('UTC')))->modify('last wednesday')->format('Y-m-d');
@@ -469,7 +482,8 @@ final readonly class HolidayService
         }
 
         $ranges = [];
-        $start = $current = new DateTimeImmutable((string) $dates[0]);
+        $start = new DateTimeImmutable((string) $dates[0]);
+        $current = $start;
         $counter = \count($dates);
 
         for ($i = 1; $i <= $counter; ++$i) {
@@ -487,8 +501,10 @@ final readonly class HolidayService
                     // hier bleiben wir beim Standard-Format für Klarheit
                     $ranges[] = $start->format('d.m.') . ' - ' . $current->format('d.m.Y');
                 }
+
                 if ($next instanceof DateTimeImmutable) {
-                    $start = $current = $next;
+                    $start = $next;
+                    $current = $next;
                 }
             }
         }
@@ -517,6 +533,7 @@ final readonly class HolidayService
 
                     continue;
                 }
+
                 $daySlots = \array_map(fn (array $s): string => isset($s[0], $s[1]) ? $s[0] . ' - ' . $s[1] : '', $slots);
                 $resultStrings[] = "{$label}: " . \implode(', ', \array_filter($daySlots));
             }
@@ -534,11 +551,13 @@ final readonly class HolidayService
                 if ($currentGroup !== null) {
                     $chronologicalGroups[] = $currentGroup;
                 }
+
                 $currentGroup = ['slotKey' => $slotKey, 'slots' => $slots, 'days' => [$label]];
             } else {
                 $currentGroup['days'][] = $label;
             }
         }
+
         $chronologicalGroups[] = $currentGroup;
 
         $finalMerged = [];
@@ -555,6 +574,7 @@ final readonly class HolidayService
             } else {
                 $dayString = $firstDay . ' - ' . $lastDay;
             }
+
             if (!isset($finalMerged[$slotKey])) {
                 $finalMerged[$slotKey] = ['dayParts' => [$dayString], 'slots' => $group['slots']];
             } else {

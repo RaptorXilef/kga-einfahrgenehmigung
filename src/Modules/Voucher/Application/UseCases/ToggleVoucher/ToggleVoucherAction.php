@@ -40,8 +40,8 @@ final readonly class ToggleVoucherAction implements ActionInterface, RequiresPer
     {
         try {
             $dto = VoucherToggleRequest::fromArray($request->post);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('admin');
         }
@@ -54,8 +54,8 @@ final readonly class ToggleVoucherAction implements ActionInterface, RequiresPer
 
             $this->auditLogger->log('VOUCHER_TOGGLE', "Gutscheincode '{$dto->code}' wurde {$actionStr}.");
             $this->sessionManager->addFlash('success', "Gutschein wurde {$actionStr}.");
-        } catch (DomainException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (DomainException $domainException) {
+            $this->sessionManager->addFlash('error', $domainException->getMessage());
         }
 
         return new RedirectResponse('admin');

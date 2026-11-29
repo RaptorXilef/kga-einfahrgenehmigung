@@ -32,8 +32,8 @@ final readonly class CapturePaymentAction implements ActionInterface
     {
         try {
             $dto = CapturePaymentRequest::fromArray($request->input);
-        } catch (ValidationException $exception) {
-            return JsonResponse::error($exception->getMessage(), 400);
+        } catch (ValidationException $validationException) {
+            return JsonResponse::error($validationException->getMessage(), 400);
         }
 
         try {

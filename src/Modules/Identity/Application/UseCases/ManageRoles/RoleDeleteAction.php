@@ -39,8 +39,8 @@ final readonly class RoleDeleteAction implements ActionInterface, RequiresPermis
     {
         try {
             $dto = DeleteRoleRequest::fromArray($request->post);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('users');
         }
@@ -52,8 +52,8 @@ final readonly class RoleDeleteAction implements ActionInterface, RequiresPermis
             $this->sessionManager->addFlash('success', 'Rolle gelöscht. (Zugeordnete Benutzer fallen auf Standard-Rechte zurück).');
 
             return new RedirectResponse('users');
-        } catch (DomainException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (DomainException $domainException) {
+            $this->sessionManager->addFlash('error', $domainException->getMessage());
 
             return new RedirectResponse('users');
         }

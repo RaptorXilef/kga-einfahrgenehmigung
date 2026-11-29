@@ -41,8 +41,8 @@ final readonly class DeleteVoucherAction implements ActionInterface, RequiresPer
     {
         try {
             $dto = DeleteVoucherRequest::fromArray($request->post);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('admin');
         }

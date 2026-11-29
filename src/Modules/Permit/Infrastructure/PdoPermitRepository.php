@@ -89,6 +89,7 @@ final readonly class PdoPermitRepository implements PermitRepositoryInterface
     {
         $stmt = $this->pdo->prepare('SELECT * FROM permits WHERE code = :code LIMIT 1');
         $stmt->execute(['code' => $code]);
+
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!\is_array($row)) {
@@ -153,7 +154,7 @@ final readonly class PdoPermitRepository implements PermitRepositoryInterface
     ): bool {
         // FIX: \p{L} statt A-Z für Eurasien
         $searchPlate = (string) \preg_replace('/[^\p{L}0-9]/u', '', \mb_strtoupper($licensePlate, 'UTF-8'));
-        $query = 'SELECT 1 FROM permits WHERE parzelle = ? AND von <= ? AND bis >= ? AND status != \'storniert\' AND (';
+        $query = "SELECT 1 FROM permits WHERE parzelle = ? AND von <= ? AND bis >= ? AND status != 'storniert' AND (";
         $params = [$plotNumber, $end->format('Y-m-d'), $start->format('Y-m-d')];
         $conditions = [];
 

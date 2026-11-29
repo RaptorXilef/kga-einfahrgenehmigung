@@ -41,8 +41,8 @@ final readonly class RoleRenameAction implements ActionInterface, RequiresPermis
     {
         try {
             $dto = RoleRenameRequest::fromArray($request->post);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('users');
         }
@@ -58,8 +58,8 @@ final readonly class RoleRenameAction implements ActionInterface, RequiresPermis
             $this->sessionManager->addFlash('success', "Rolle wurde in '{$dto->newRoleName}' umbenannt.");
 
             return new RedirectResponse('users');
-        } catch (DomainException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (DomainException $domainException) {
+            $this->sessionManager->addFlash('error', $domainException->getMessage());
 
             return new RedirectResponse('users');
         }

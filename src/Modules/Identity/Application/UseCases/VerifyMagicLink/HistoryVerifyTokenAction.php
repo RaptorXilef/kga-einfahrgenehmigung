@@ -35,9 +35,9 @@ final readonly class HistoryVerifyTokenAction implements ActionInterface
 
         try {
             $dto = HistoryVerifyTokenRequest::fromArray($request->get);
-        } catch (ValidationException $e) {
+        } catch (ValidationException $validationException) {
             $this->rateLimiter->recordFailedAttempt($ip);
-            $this->sessionManager->addFlash('error', $e->getMessage());
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('history?sent=1');
         }
@@ -50,8 +50,8 @@ final readonly class HistoryVerifyTokenAction implements ActionInterface
             $this->auditLogger->log('USER_HISTORY_LOGIN', "Pächter (Email: {$verifiedEmail}) hat sich via Magic-Link im Genehmigungsverlauf eingeloggt.");
 
             return new RedirectResponse('history');
-        } catch (DomainException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (DomainException $domainException) {
+            $this->sessionManager->addFlash('error', $domainException->getMessage());
 
             return new RedirectResponse('history?sent=1');
         }

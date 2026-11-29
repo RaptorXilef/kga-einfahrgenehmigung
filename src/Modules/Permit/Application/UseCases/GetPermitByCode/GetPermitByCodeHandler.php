@@ -80,6 +80,7 @@ final readonly class GetPermitByCodeHandler implements QueryHandlerInterface
     {
         $stmt = $this->pdo->prepare("SELECT * FROM `{$table}` WHERE code = :code LIMIT 1");
         $stmt->execute(['code' => $code]);
+
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return \is_array($row) ? $row : null;
@@ -100,6 +101,7 @@ final readonly class GetPermitByCodeHandler implements QueryHandlerInterface
 
         $stmt = $this->pdo->prepare("SELECT * FROM `{$table}` WHERE code LIKE ? OR code = ? LIMIT 1");
         $stmt->execute(['%-' . $searchId, $searchId]);
+
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return \is_array($row) ? $row : null;
@@ -140,6 +142,7 @@ final readonly class GetPermitByCodeHandler implements QueryHandlerInterface
             if ($aValid && !$bValid) {
                 return -1;
             }
+
             if (!$aValid && $bValid) {
                 return 1;
             }

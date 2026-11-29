@@ -22,6 +22,7 @@ $finder = (new Finder())
     ->ignoreVCS(true);
 
 return (new Config())
+    ->setUnsupportedPhpVersionAllowed(true) // Erlaubt Ausführung unter PHP 8.6
     ->setRiskyAllowed(true) // Erlaubt strengere Regeln (wie strict_types)
     ->registerCustomFixers(new Fixers()) // Registriert das installierte Zusatz-Paket
     ->setRules([

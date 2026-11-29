@@ -35,6 +35,7 @@ final readonly class PdoRoleRepository implements RoleRepositoryInterface
     {
         $stmt = $this->pdo->prepare('SELECT * FROM roles WHERE id = :id LIMIT 1');
         $stmt->execute(['id' => $id]);
+
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return \is_array($row) ? $this->mapToEntity($row) : null;

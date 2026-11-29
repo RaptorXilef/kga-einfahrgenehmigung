@@ -37,6 +37,7 @@ final readonly class SaveRoleHandler implements CommandWithResultHandlerInterfac
                     $perms = $inherit->getPermissions();
                 }
             }
+
             $role = new Role($newId, $command->roleName, $perms);
         } else {
             $role->rename($command->roleName);

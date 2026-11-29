@@ -23,6 +23,7 @@ final readonly class RoleRenameRequest
         if ($roleId === '') {
             throw ValidationException::withMessage('Fehler: Keine Rolle ausgewählt.');
         }
+
         if ($newName === '') {
             throw ValidationException::withMessage('Fehler: Der neue Rollenname darf nicht leer sein.');
         }

@@ -21,6 +21,7 @@ final readonly class PdoUserRepository implements UserRepositoryInterface
     {
         $stmt = $this->pdo->prepare('SELECT * FROM users WHERE id = :id LIMIT 1');
         $stmt->execute(['id' => $id]);
+
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!\is_array($row)) {
@@ -35,6 +36,7 @@ final readonly class PdoUserRepository implements UserRepositoryInterface
     {
         $stmt = $this->pdo->prepare('SELECT * FROM users WHERE username = :username LIMIT 1');
         $stmt->execute(['username' => $username]);
+
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!\is_array($row)) {

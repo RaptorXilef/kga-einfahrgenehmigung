@@ -30,6 +30,7 @@ final readonly class MemoryCsvExporter implements CsvExporterInterface
             foreach ($row as $cell) {
                 $sanitizedRow[] = $this->sanitizeCsvCell($cell);
             }
+
             \fputcsv($output, $sanitizedRow, $delimiter, '"', '\\');
         }
 

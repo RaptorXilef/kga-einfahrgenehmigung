@@ -30,8 +30,8 @@ final readonly class FinalizeWireAction implements ActionInterface
     {
         try {
             $dto = FinalizeWireRequest::fromArray($request->post);
-        } catch (ValidationException $e) {
-            return JsonResponse::error($e->getMessage());
+        } catch (ValidationException $validationException) {
+            return JsonResponse::error($validationException->getMessage());
         }
 
         try {
@@ -52,8 +52,8 @@ final readonly class FinalizeWireAction implements ActionInterface
             ));
 
             return JsonResponse::success(['code' => $permitCode]);
-        } catch (Throwable $e) {
-            return JsonResponse::error($e->getMessage());
+        } catch (Throwable $throwable) {
+            return JsonResponse::error($throwable->getMessage());
         }
     }
 }

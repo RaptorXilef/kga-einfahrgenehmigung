@@ -101,7 +101,7 @@ final readonly class Config implements ConfigInterface
             return \rtrim($configured, '/');
         }
 
-        $isCli = \php_sapi_name() === 'cli' || !isset($_SERVER['HTTP_HOST']);
+        $isCli = \PHP_SAPI === 'cli' || !isset($_SERVER['HTTP_HOST']);
         if ($isCli) {
             return \rtrim($this->getString('cli_fallback_url', 'http://localhost'), '/');
         }

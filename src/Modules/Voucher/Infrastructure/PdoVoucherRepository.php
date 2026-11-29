@@ -60,6 +60,7 @@ final readonly class PdoVoucherRepository implements VoucherRepositoryInterface
     {
         $stmt = $this->pdo->prepare('SELECT * FROM vouchers WHERE code = :code');
         $stmt->execute(['code' => $code]);
+
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!\is_array($row)) {

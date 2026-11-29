@@ -66,6 +66,7 @@ final readonly class PdoVerificationRepository implements VerificationRepository
 
         $stmt = $this->pdo->prepare("SELECT * FROM `{$table}` WHERE token = :token LIMIT 1");
         $stmt->execute(['token' => $token]);
+
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!\is_array($row)) {

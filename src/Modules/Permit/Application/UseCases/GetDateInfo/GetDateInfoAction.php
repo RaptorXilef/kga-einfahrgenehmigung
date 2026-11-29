@@ -36,8 +36,8 @@ final readonly class GetDateInfoAction implements ViewActionInterface
                 'openingData' => $openingData,
                 'holidays' => $holidays,
             ]);
-        } catch (Throwable $e) {
-            return JsonResponse::error($e->getMessage());
+        } catch (Throwable $throwable) {
+            return JsonResponse::error($throwable->getMessage());
         }
     }
 }

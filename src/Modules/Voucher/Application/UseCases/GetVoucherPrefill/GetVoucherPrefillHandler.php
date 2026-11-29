@@ -34,6 +34,7 @@ final readonly class GetVoucherPrefillHandler implements QueryHandlerInterface
             'SELECT code, reason, template_key, is_multi_use, max_uses, current_uses, expires_at, status, prefill_data FROM vouchers WHERE code = :code LIMIT 1',
         );
         $stmt->execute(['code' => \strtoupper(\trim($query->code))]);
+
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!\is_array($row) || (string) ($row['status'] ?? '') === 'deaktiviert') {

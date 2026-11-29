@@ -126,6 +126,7 @@ final class ActionRegistry
                     if (!\is_string($k)) {
                         continue;
                     }
+
                     $params[$k] = $v;
                 }
 

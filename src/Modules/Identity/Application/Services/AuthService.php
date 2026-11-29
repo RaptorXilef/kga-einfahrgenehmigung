@@ -98,6 +98,7 @@ final class AuthService implements AuthorizationInterface
         $compiler = new PermissionCompiler();
         $this->sessionManager->setPermissions($compiler->compile($structure, $rolePerms));
         $this->sessionManager->setAdminRoleName($this->resolveRoleDisplayName($roleId, $roles));
+
         $this->isSessionSynced = true;
     }
 
@@ -289,6 +290,7 @@ final class AuthService implements AuthorizationInterface
                 if (!\in_array($basePerm, $validKeys, true)) {
                     continue;
                 }
+
                 $cleanedPerms[] = $permStr;
             }
 
@@ -318,6 +320,7 @@ final class AuthService implements AuthorizationInterface
             foreach ($this->getDefaultRoles() as $role) {
                 $this->roleRepository->save($role);
             }
+
             $this->rolesCache = null;
         }
 

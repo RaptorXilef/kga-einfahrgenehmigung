@@ -41,8 +41,8 @@ final readonly class UserSaveAction implements ActionInterface, RequiresPermissi
     {
         try {
             $dto = UserSaveRequest::fromArray($request->post, $request->files);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('users');
         }
@@ -62,8 +62,8 @@ final readonly class UserSaveAction implements ActionInterface, RequiresPermissi
             $this->sessionManager->addFlash('success', "Benutzer '{$dto->username}' erfolgreich erstellt.");
 
             return new RedirectResponse('users');
-        } catch (DomainException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (DomainException $domainException) {
+            $this->sessionManager->addFlash('error', $domainException->getMessage());
 
             return new RedirectResponse('users');
         }

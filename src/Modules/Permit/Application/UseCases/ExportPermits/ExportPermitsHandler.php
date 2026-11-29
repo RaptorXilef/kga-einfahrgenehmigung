@@ -63,8 +63,10 @@ final readonly class ExportPermitsHandler implements QueryHandlerInterface
                 if (!(($tpl['type'] ?? 'standard') === $query->type)) {
                     continue;
                 }
+
                 $validTplKeys[] = $k;
             }
+
             if ($validTplKeys === []) {
                 return; // Beendet den Generator sofort
             }
@@ -167,6 +169,7 @@ final readonly class ExportPermitsHandler implements QueryHandlerInterface
         $clubName = $this->config->getString('vereins_name', 'export');
         $clubName = \mb_strtolower($clubName, 'UTF-8');
         $clubName = \str_replace(['ä', 'ö', 'ü', 'ß'], ['ae', 'oe', 'ue', 'ss'], $clubName);
+
         $slug = \trim((string) \preg_replace('/[^a-z0-9]+/', '_', $clubName), '_');
 
         $timestamp = $this->clock->now()->format('Ymd_Hi');

@@ -42,8 +42,8 @@ final readonly class ProfileUploadAvatarAction implements ActionInterface
 
         try {
             $dto = ProfileUploadAvatarRequest::fromFiles($request->files);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('profile');
         }

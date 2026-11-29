@@ -44,8 +44,8 @@ final readonly class ProfileUpdatePasswordAction implements ActionInterface
 
         try {
             $dto = ProfileUpdatePasswordRequest::fromArray($request->post);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('profile');
         }
@@ -60,8 +60,8 @@ final readonly class ProfileUpdatePasswordAction implements ActionInterface
             $this->sessionManager->addFlash('success', 'Erfolg: Ihr Passwort wurde geändert.');
 
             return new RedirectResponse('profile');
-        } catch (DomainException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (DomainException $domainException) {
+            $this->sessionManager->addFlash('error', $domainException->getMessage());
 
             return new RedirectResponse('profile');
         }

@@ -44,8 +44,8 @@ final readonly class ProfileUpdateUsernameAction implements ActionInterface
 
         try {
             $dto = ProfileUpdateUsernameRequest::fromArray($request->post);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('profile');
         }
@@ -58,8 +58,8 @@ final readonly class ProfileUpdateUsernameAction implements ActionInterface
             $this->sessionManager->addFlash('success', 'Erfolg: Ihr Anzeigename wurde aktualisiert.');
 
             return new RedirectResponse('profile');
-        } catch (DomainException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (DomainException $domainException) {
+            $this->sessionManager->addFlash('error', $domainException->getMessage());
 
             return new RedirectResponse('profile');
         }

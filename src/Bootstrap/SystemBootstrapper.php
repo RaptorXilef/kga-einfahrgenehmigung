@@ -99,6 +99,7 @@ final class SystemBootstrapper
             if (!\is_array($loaded)) {
                 continue;
             }
+
             $settings = \array_replace_recursive($settings, $loaded);
         }
 
@@ -108,10 +109,12 @@ final class SystemBootstrapper
             if (\str_ends_with($file, '.default.php') || \str_ends_with($file, '.local.php')) {
                 continue;
             }
+
             $loaded = require $file;
             if (!\is_array($loaded)) {
                 continue;
             }
+
             $settings = \array_replace_recursive($settings, $loaded);
         }
 
@@ -122,6 +125,7 @@ final class SystemBootstrapper
             if (!\is_array($loaded)) {
                 continue;
             }
+
             $settings = \array_replace_recursive($settings, $loaded);
         }
 
@@ -142,17 +146,21 @@ final class SystemBootstrapper
                 if (!\is_array($node)) {
                     continue;
                 }
+
                 $key = $node['key'] ?? null;
                 if (\is_string($key)) {
                     $label = $node['label'] ?? null;
                     $flatPerms[$key] = \is_string($label) ? $label : $key;
                 }
+
                 if (!isset($node['children'])) {
                     continue;
                 }
+
                 if (!\is_array($node['children'])) {
                     continue;
                 }
+
                 $flatten($node['children']);
             }
         };
@@ -219,11 +227,12 @@ final class SystemBootstrapper
         $settings['is_local_env'] = \str_ends_with($httpHost, '.local')
             || $httpHost === 'localhost'
             || $httpHost === '127.0.0.1'
-            || \php_sapi_name() === 'cli';
+            || \PHP_SAPI === 'cli';
 
         if (isset($_SESSION['csrf_token']) && $_SESSION['csrf_token'] !== '') {
             return;
         }
+
         $_SESSION['csrf_token'] = \bin2hex(\random_bytes(32));
     }
 }

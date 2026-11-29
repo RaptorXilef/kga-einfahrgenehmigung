@@ -23,9 +23,11 @@ final readonly class ProfileUpdatePasswordRequest
         if ($oldPass === '') {
             throw ValidationException::withMessage('Fehler: Bitte geben Sie Ihr aktuelles Passwort ein.');
         }
+
         if ($newPass !== $confirm) {
             throw ValidationException::withMessage('Fehler: Die Passwort-Bestätigung stimmt nicht überein.');
         }
+
         if (\strlen($newPass) < 8) {
             throw ValidationException::withMessage('Fehler: Das neue Passwort muss mindestens 8 Zeichen lang sein.');
         }

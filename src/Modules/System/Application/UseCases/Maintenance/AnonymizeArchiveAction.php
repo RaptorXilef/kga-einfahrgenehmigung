@@ -48,9 +48,9 @@ final readonly class AnonymizeArchiveAction implements ActionInterface, Requires
             }
 
             return new RedirectResponse('admin');
-        } catch (Throwable $e) {
-            \error_log('DSGVO Anonymize Error: ' . $e->getMessage() . "\n" . $e->getTraceAsString());
-            $this->sessionManager->addFlash('error', 'Fehler bei der Anonymisierung: ' . $e->getMessage());
+        } catch (Throwable $throwable) {
+            \error_log('DSGVO Anonymize Error: ' . $throwable->getMessage() . "\n" . $throwable->getTraceAsString());
+            $this->sessionManager->addFlash('error', 'Fehler bei der Anonymisierung: ' . $throwable->getMessage());
 
             return new RedirectResponse('admin');
         }

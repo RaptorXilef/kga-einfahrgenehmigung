@@ -57,6 +57,7 @@ final readonly class BackupService implements BackupServiceInterface
                 if (!\is_array($cfg) || !isset($cfg['table'])) {
                     continue;
                 }
+
                 $tablesToBackup[] = (string) $cfg['table'];
             }
         } elseif (isset($storageConfig[$target]) && \is_array($storageConfig[$target]) && isset($storageConfig[$target]['table'])) {
@@ -91,6 +92,7 @@ final readonly class BackupService implements BackupServiceInterface
             if (!$firstTable) {
                 \fwrite($fp, ',');
             }
+
             \fwrite($fp, '"' . $table . '":[');
 
             $stmt = $this->pdo->query("SELECT * FROM `$table`");
@@ -103,9 +105,11 @@ final readonly class BackupService implements BackupServiceInterface
                     $firstRow = false;
                 }
             }
+
             \fwrite($fp, ']');
             $firstTable = false;
         }
+
         \fwrite($fp, '}}');
         \fclose($fp);
 
@@ -176,6 +180,7 @@ final readonly class BackupService implements BackupServiceInterface
                 if ($targetTable !== null && $table !== $targetTable) {
                     continue;
                 }
+
                 if (!\is_array($rows)) {
                     continue;
                 }
@@ -185,11 +190,11 @@ final readonly class BackupService implements BackupServiceInterface
 
             $this->pdo->exec('SET FOREIGN_KEY_CHECKS=1');
             $this->pdo->commit();
-        } catch (Throwable $e) {
+        } catch (Throwable $throwable) {
             $this->pdo->rollBack();
             $this->pdo->exec('SET FOREIGN_KEY_CHECKS=1');
 
-            throw clone $e;
+            throw clone $throwable;
         }
     }
 
@@ -302,6 +307,7 @@ final readonly class BackupService implements BackupServiceInterface
                     $decoded = \json_decode($comment, true);
                     $meta = \is_array($decoded) ? $decoded : [];
                 }
+
                 $zip->close();
             }
 
@@ -362,6 +368,7 @@ final readonly class BackupService implements BackupServiceInterface
             if ($part === '' || @\ftp_chdir($connId, $part)) {
                 continue;
             }
+
             \ftp_mkdir($connId, $part);
             \ftp_chdir($connId, $part);
         }

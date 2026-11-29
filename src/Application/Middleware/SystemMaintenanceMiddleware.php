@@ -23,8 +23,8 @@ final readonly class SystemMaintenanceMiddleware implements MiddlewareInterface
     {
         try {
             $this->bootstrapper->bootstrap();
-        } catch (Throwable $e) {
-            \error_log('Bootstrapping Warning: ' . $e->getMessage());
+        } catch (Throwable $throwable) {
+            \error_log('Bootstrapping Warning: ' . $throwable->getMessage());
         }
 
         return $next($request);

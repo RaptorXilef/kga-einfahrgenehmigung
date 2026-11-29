@@ -28,6 +28,7 @@ final readonly class SessionManager implements AuthSessionInterface
         if (\session_status() === \PHP_SESSION_NONE) {
             \session_start();
         }
+
         $this->enforceServerSideTimeout();
     }
 
@@ -56,6 +57,7 @@ final readonly class SessionManager implements AuthSessionInterface
                 $this->destroy();
                 \session_start();
             }
+
             $_SESSION['session_created'] = $now;
             $_SESSION['last_activity'] = $now;
 
@@ -193,6 +195,7 @@ final readonly class SessionManager implements AuthSessionInterface
                 );
             }
         }
+
         \session_destroy();
     }
 

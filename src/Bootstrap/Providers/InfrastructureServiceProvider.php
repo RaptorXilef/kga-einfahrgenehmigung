@@ -218,6 +218,7 @@ final class InfrastructureServiceProvider implements ServiceProviderInterface
                     $container->get(ClockInterface::class),
                 );
             }
+
             if ($default === 'oauth') {
                 return new OAuthSmtpMailService(
                     $container->get(PDO::class),

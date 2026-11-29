@@ -21,6 +21,7 @@ final readonly class VoucherCode implements Stringable
         if ($value === '') {
             throw new InvalidArgumentException('Der Gutscheincode darf nicht leer sein.');
         }
+
         $this->value = \strtoupper($value);
     }
 

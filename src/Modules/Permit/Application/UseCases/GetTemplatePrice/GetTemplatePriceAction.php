@@ -62,9 +62,9 @@ final readonly class GetTemplatePriceAction implements ViewActionInterface
                 'original' => $originalPrice,
                 'price' => $finalPrice,
             ]);
-        } catch (Throwable $e) {
+        } catch (Throwable $throwable) {
             return JsonResponse::sendPayload([
-                'error' => $e->getMessage(),
+                'error' => $throwable->getMessage(),
                 'formatted' => 'Fehler',
                 'price' => 0.0,
                 'success' => false,

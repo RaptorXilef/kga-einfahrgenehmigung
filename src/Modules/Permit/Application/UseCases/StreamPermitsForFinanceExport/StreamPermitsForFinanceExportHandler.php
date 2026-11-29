@@ -43,6 +43,7 @@ final readonly class StreamPermitsForFinanceExportHandler implements QueryHandle
 
                 $validTplKeys[] = $k;
             }
+
             if ($validTplKeys === []) {
                 return;
             }

@@ -21,6 +21,7 @@ final class SessionManagerTest extends TestCase
         if (\session_status() === \PHP_SESSION_NONE) {
             \session_start();
         }
+
         $_SESSION = [];
     }
 

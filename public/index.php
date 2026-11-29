@@ -32,14 +32,14 @@ try {
 
     $response = $controller->handleRequest($req);
     $response->send();
-} catch (Throwable $exception) {
+} catch (Throwable $throwable) {
     // 1. Wenn der Container bereits läuft, übernimmt der reguläre GlobalExceptionHandler (inkl. Logging & Dev-Mode)
     if ($container instanceof Container) {
         try {
             $config = $container->get(ConfigInterface::class);
             $logger = $container->get(ErrorLoggerInterface::class);
             if ($config instanceof ConfigInterface && $logger instanceof ErrorLoggerInterface) {
-                (new GlobalExceptionHandler($config, $logger))->handleException($exception);
+                (new GlobalExceptionHandler($config, $logger))->handleException($throwable);
                 exit;
             }
         } catch (Throwable) {
@@ -56,15 +56,15 @@ try {
     $logMessage = \sprintf(
         "[%s] [BOOTSTRAP/UPLOAD FALLBACK] [%s] %s in %s:%d\nStack Trace:\n%s\n%s\n",
         \date('Y-m-d H:i:s'),
-        $exception::class,
-        $exception->getMessage(),
-        $exception->getFile(),
-        $exception->getLine(),
-        $exception->getTraceAsString(),
+        $throwable::class,
+        $throwable->getMessage(),
+        $throwable->getFile(),
+        $throwable->getLine(),
+        $throwable->getTraceAsString(),
         \str_repeat('=', 80),
     );
     @\file_put_contents($logDir . '/system_error.log', $logMessage, \FILE_APPEND | \LOCK_EX);
-    \error_log(\sprintf('[BOOTSTRAP FALLBACK] [%s] %s in %s:%d', $exception::class, $exception->getMessage(), $exception->getFile(), $exception->getLine()));
+    \error_log(\sprintf('[BOOTSTRAP FALLBACK] [%s] %s in %s:%d', $throwable::class, $throwable->getMessage(), $throwable->getFile(), $throwable->getLine()));
 
     while (\ob_get_level() > 0) {
         \ob_end_clean();
@@ -79,6 +79,7 @@ try {
             \header('Content-Type: application/json; charset=utf-8');
             \header('Retry-After: 120');
         }
+
         echo '{"success":false,"error":"Das System wird gerade aktualisiert. Bitte versuchen Sie es in Kürze erneut."}';
         exit;
     }

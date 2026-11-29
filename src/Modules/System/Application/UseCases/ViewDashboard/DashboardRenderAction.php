@@ -387,11 +387,13 @@ final readonly class DashboardRenderAction implements ViewActionInterface, Requi
                 if (!\is_array($pair)) {
                     continue;
                 }
+
                 $ext = \trim((string) ($pair['extracted'] ?? ''));
                 $dbCode = \trim((string) ($pair['dbCode'] ?? ''));
                 if ($dbCode === '') {
                     continue;
                 }
+
                 $codeMappings[] = [
                     'extracted' => $ext !== '' ? $ext : $dbCode,
                     'dbCode' => $dbCode,

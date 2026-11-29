@@ -60,6 +60,7 @@ final readonly class GetBackupsDataHandler implements QueryHandlerInterface
             if (!\is_array($cfg) || !isset($cfg['table'])) {
                 continue;
             }
+
             $label = $targetLabels[$key] ?? \sprintf('%s (%s)', $key, (string) $cfg['table']);
             $option = [
                 'value' => (string) $key,

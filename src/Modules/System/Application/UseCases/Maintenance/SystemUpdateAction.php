@@ -46,8 +46,8 @@ final readonly class SystemUpdateAction implements ActionInterface
                 'message' => 'System-Update erfolgreich! Cache geleert & DB-Schema geprüft.',
                 'migrations_applied' => $migrationsApplied,
             ]);
-        } catch (Throwable $e) {
-            return JsonResponse::error('Fehler beim System-Update: ' . $e->getMessage(), 500);
+        } catch (Throwable $throwable) {
+            return JsonResponse::error('Fehler beim System-Update: ' . $throwable->getMessage(), 500);
         }
     }
 }

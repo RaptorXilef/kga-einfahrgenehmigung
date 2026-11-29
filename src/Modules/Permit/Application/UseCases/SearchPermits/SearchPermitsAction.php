@@ -52,8 +52,8 @@ final readonly class SearchPermitsAction implements ViewActionInterface, Require
                     'total_pages' => \ceil($result->total / $dto->limit),
                 ],
             ]);
-        } catch (Throwable $e) {
-            return JsonResponse::error($e->getMessage(), 500);
+        } catch (Throwable $throwable) {
+            return JsonResponse::error($throwable->getMessage(), 500);
         }
     }
 }

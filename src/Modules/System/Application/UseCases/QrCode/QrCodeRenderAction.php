@@ -42,8 +42,8 @@ final readonly class QrCodeRenderAction implements ActionInterface
                 statusCode: 200,
                 headers: ['Cache-Control' => 'public, max-age=31536000'],
             );
-        } catch (Throwable $e) {
-            \error_log('QR-Code Generierung fehlgeschlagen: ' . $e->getMessage());
+        } catch (Throwable $throwable) {
+            \error_log('QR-Code Generierung fehlgeschlagen: ' . $throwable->getMessage());
 
             return new EmptyResponse(500);
         }

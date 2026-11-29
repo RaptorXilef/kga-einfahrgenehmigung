@@ -34,6 +34,7 @@ final readonly class CalculateVoucherDiscountHandler implements QueryHandlerInte
             'SELECT type, value, is_multi_use, max_uses, current_uses, expires_at, status FROM vouchers WHERE code = :code LIMIT 1',
         );
         $stmt->execute(['code' => \strtoupper(\trim($query->code))]);
+
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         // 1. Existenz-Prüfung

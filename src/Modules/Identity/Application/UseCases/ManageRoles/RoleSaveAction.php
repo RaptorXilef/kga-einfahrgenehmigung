@@ -40,8 +40,8 @@ final readonly class RoleSaveAction implements ActionInterface, RequiresPermissi
     {
         try {
             $dto = RoleSaveRequest::fromArray($request->post);
-        } catch (ValidationException $e) {
-            $this->sessionManager->addFlash('error', $e->getMessage());
+        } catch (ValidationException $validationException) {
+            $this->sessionManager->addFlash('error', $validationException->getMessage());
 
             return new RedirectResponse('users');
         }
@@ -57,6 +57,7 @@ final readonly class RoleSaveAction implements ActionInterface, RequiresPermissi
             if ($this->auth->getRole() === $result->roleId) {
                 $this->auth->refreshSessionPermissions($result->roleId);
             }
+
             $this->auditLogger->log('ROLE_UPDATE', "Rechte-Matrix für Rolle '{$dto->roleName}' (ID: {$result->roleId}) aktualisiert.");
             $this->sessionManager->addFlash('success', "Rechte für Rolle '{$dto->roleName}' erfolgreich aktualisiert.");
         } else {

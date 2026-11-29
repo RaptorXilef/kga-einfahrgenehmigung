@@ -47,6 +47,7 @@ trait PermitMapperTrait
         if ($emailStr === '[ANONYMISIERT]' || $emailStr === 'ANONYMISIERT') {
             $emailStr = '';
         }
+
         $emailObj = $emailStr !== '' && $emailStr !== '0' ? new EmailAddress($emailStr) : null;
 
         $pzInt = (int) ($item['parzelle'] ?? 0);

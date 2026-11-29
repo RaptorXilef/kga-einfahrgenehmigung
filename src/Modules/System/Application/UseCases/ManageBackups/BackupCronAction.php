@@ -40,8 +40,8 @@ final readonly class BackupCronAction implements ActionInterface
             return JsonResponse::success([
                 'message' => 'Auto-Backup und Rotation erfolgreich durchgeführt.',
             ]);
-        } catch (Throwable $e) {
-            return JsonResponse::error('Backup-Fehler: ' . $e->getMessage(), 500);
+        } catch (Throwable $throwable) {
+            return JsonResponse::error('Backup-Fehler: ' . $throwable->getMessage(), 500);
         }
     }
 }

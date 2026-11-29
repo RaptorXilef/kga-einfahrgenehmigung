@@ -144,11 +144,12 @@ final readonly class UpdateMigrationService implements UpdateMigrationServiceInt
 
                 $stmt->execute([$id, $item['version'] ?? '', $item['executed_at'] ?? '']);
             }
+
             $this->pdo->commit();
-        } catch (Exception $e) {
+        } catch (Exception $exception) {
             $this->pdo->rollBack();
 
-            throw $e;
+            throw $exception;
         }
     }
 }
