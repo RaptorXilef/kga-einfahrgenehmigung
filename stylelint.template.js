@@ -10,8 +10,13 @@ export default {
     ],
     plugins: [
         'stylelint-declaration-strict-value',
-        'stylelint-use-logical-spec', // NEU: Erzwingt logische Eigenschaften
     ],
+    languageOptions: {
+        directionality: {
+            block: 'top-to-bottom',
+            inline: 'left-to-right', // Ermöglicht automatisches --fix für flow-relative Properties
+        },
+    },
     rules: {
         'alpha-value-notation': 'number',
         'no-empty-source': null,
@@ -27,11 +32,10 @@ export default {
         ],
 
         // NEU: Erzwinge CSS Logical Properties (z. B. margin-inline statt margin-left)
-        'liberty/use-logical-spec': [
-            true,
+        'property-layout-mappings': [
+            'flow-relative',
             {
-                direction: 'ltr',
-                except: ['top', 'bottom', 'left', 'right'], // Erlaubt für absolute Positionierung
+                ignoreProperties: ['top', 'bottom', 'left', 'right'], // Erlaubt für absolute Positionierung
             },
         ],
 
