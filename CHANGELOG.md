@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.83.4](https://github.com/RaptorXilef/kga-einfahrgenehmigung/compare/v0.83.3...v0.83.4) (2026-11-30)
+
+### 🐛 Bug Fixes
+
+* **deps:** Resolve npm audit vulnerabilities and migrate Stylelint logical properties rule ([fd65066](https://github.com/RaptorXilef/kga-einfahrgenehmigung/commit/fd650660924895d00763c85d39fc5732d4ceb56b))
+
+### 🧹 Chore / Maintenance
+
+* **deps-dev:** bump undici ([1d8e3bd](https://github.com/RaptorXilef/kga-einfahrgenehmigung/commit/1d8e3bd479a33dbfdb162314618ed1e82ef79e08))
+* **deps:** bump follow-redirects ([0de98e7](https://github.com/RaptorXilef/kga-einfahrgenehmigung/commit/0de98e780d88588e615ddbb3640ef4c2d57c0d51))
+* **deps:** bump the npm_and_yarn group across 1 directory with 2 updates ([1222a32](https://github.com/RaptorXilef/kga-einfahrgenehmigung/commit/1222a3231417fd1f26ae8e6318d1511340d2f2a2))
+
 ## [0.83.3](https://github.com/RaptorXilef/kga-einfahrgenehmigung/compare/v0.83.2...v0.83.3) (2026-11-29)
 
 ### 🐛 Bug Fixes
