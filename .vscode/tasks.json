@@ -1,13 +1,74 @@
 {
-    "version": "2.0.0",
-    "tasks": [
-        {
-            "type": "shell",
-            "label": "composer: fix:style",
-            "command": "composer fix:style",
-            "problemMatcher": [],
-            "group": "none",
-            "detail": "Führt PHP-CS-Fixer manuell aus"
-        }
-    ]
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Quality Gate: Komplett (check-all)",
+      "type": "shell",
+      "command": "composer check-all",
+      "group": "test",
+      "problemMatcher": [],
+      "detail": "Fuehrt das komplette Quality Gate (PHP, Twig, Biome, PHPStan, Deptrac, Tests) aus"
+    },
+    {
+      "label": "Quality Gate: Schnell (check-fast)",
+      "type": "shell",
+      "command": "composer check-fast",
+      "group": "test",
+      "problemMatcher": [],
+      "detail": "Fuehrt die schnelle Qualitaetspruefung fuer Zwischenstaende aus"
+    },
+    {
+      "label": "Symfony: Dev-Server starten (PHP 8000)",
+      "type": "shell",
+      "command": "php -S 127.0.0.1:8000 -t public",
+      "isBackground": true,
+      "problemMatcher": [],
+      "detail": "Startet den lokalen PHP-Entwicklungsserver fuer public/"
+    },
+    {
+      "label": "Vite: Dev-Server starten",
+      "type": "npm",
+      "script": "dev",
+      "isBackground": true,
+      "problemMatcher": [],
+      "detail": "Startet Vite HMR fuer assets/"
+    },
+    {
+      "label": "Vite: Production Build",
+      "type": "npm",
+      "script": "build",
+      "group": "build",
+      "problemMatcher": [],
+      "detail": "Baut die Frontend-Assets nach public/build/"
+    },
+    {
+      "label": "PHP: PHPUnit Tests",
+      "type": "shell",
+      "command": "composer test",
+      "group": "test",
+      "problemMatcher": [],
+      "detail": "Fuehrt die PHPUnit-Testsuite aus"
+    },
+    {
+      "label": "PHP: PHPStan Analyse",
+      "type": "shell",
+      "command": "composer analyse",
+      "problemMatcher": [],
+      "detail": "Prueft PHP-Code mit PHPStan"
+    },
+    {
+      "label": "PHP: CS-Fixer Check",
+      "type": "shell",
+      "command": "composer cs-check",
+      "problemMatcher": [],
+      "detail": "Prueft PHP-Code-Style ohne Aenderungen"
+    },
+    {
+      "label": "Frontend: Biome Check",
+      "type": "npm",
+      "script": "chk:biome",
+      "problemMatcher": [],
+      "detail": "Prueft TS/JS/CSS/JSON mit Biome"
+    }
+  ]
 }

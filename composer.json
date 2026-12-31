@@ -1,54 +1,104 @@
 {
   "name": "raptorxilef/kga-einfahrgenehmigung",
-  "description": "OOP-basiertes System zur Verwaltung von Ausnahmegenehmigungen",
   "type": "project",
-  "license": "Copyright (c) 2026 Felix Maywald alias RaptorXilef. All rights reserved.",
+  "license": "proprietary",
+  "description": "",
   "authors": [
     {
-      "name": "Felix Maywald",
-      "email": "31962607+RaptorXilef@users.noreply.github.com"
+      "name": "Felix Maywald"
     }
   ],
-  "minimum-stability": "dev",
+  "minimum-stability": "stable",
   "prefer-stable": true,
   "require": {
-    "php": "^8.3",
-    "ext-json": "*",
-    "ext-mbstring": "*",
-    "ext-zip": "*",
-    "ext-curl": "*",
-    "ext-pdo": "*",
-    "ext-pdo_mysql": "*",
+    "php": ">=8.3",
+    "ext-ctype": "*",
+    "ext-dom": "*",
+    "ext-fileinfo": "*",
+    "ext-filter": "*",
     "ext-gd": "*",
-    "ext-hash": "*",
+    "ext-iconv": "*",
+    "ext-mbstring": "*",
     "ext-openssl": "*",
-    "symfony/html-sanitizer": "^7.4",
-    "phpmailer/phpmailer": "7.3.0",
-    "league/oauth2-client": "^2.9",
-    "thenetworg/oauth2-azure": "^2.2",
-    "league/csv": "^9.28",
-    "endroid/qr-code": "^6.0",
-    "dompdf/dompdf": "^3.1"
+    "ext-zip": "*",
+    "chillerlan/php-qrcode": "^6.0",
+    "doctrine/collections": "^2.6",
+    "doctrine/dbal": "^4.6",
+    "doctrine/doctrine-bundle": "^2.18",
+    "doctrine/doctrine-migrations-bundle": "^3.7",
+    "doctrine/migrations": "^3.10",
+    "doctrine/orm": "^3.3",
+    "dompdf/dompdf": "^3.1",
+    "pentatrion/vite-bundle": "^8.2",
+    "psr/cache": "^3.0",
+    "psr/log": "^3.0",
+    "symfony/apache-pack": "^1.0",
+    "symfony/console": "7.4.*",
+    "symfony/dependency-injection": "7.4.*",
+    "symfony/dotenv": "7.4.*",
+    "symfony/event-dispatcher": "7.4.*",
+    "symfony/flex": "^2.4",
+    "symfony/framework-bundle": "7.4.*",
+    "symfony/html-sanitizer": "7.4.*",
+    "symfony/http-client": "7.4.*",
+    "symfony/http-client-contracts": "^3.8",
+    "symfony/http-foundation": "7.4.*",
+    "symfony/http-kernel": "7.4.*",
+    "symfony/mailer": "7.4.*",
+    "symfony/mime": "7.4.*",
+    "symfony/monolog-bundle": "^4.1",
+    "symfony/password-hasher": "7.4.*",
+    "symfony/routing": "7.4.*",
+    "symfony/runtime": "7.4.*",
+    "symfony/security-bundle": "7.4.*",
+    "symfony/security-core": "7.4.*",
+    "symfony/security-csrf": "7.4.*",
+    "symfony/security-http": "7.4.*",
+    "symfony/serializer": "7.4.*",
+    "symfony/service-contracts": "^3.8",
+    "symfony/twig-bundle": "7.4.*",
+    "symfony/uid": "7.4.*",
+    "symfony/validator": "7.4.*",
+    "symfony/yaml": "7.4.*",
+    "twig/twig": "^3.32",
+    "web-auth/cose-lib": "^4.9",
+    "web-auth/webauthn-lib": "^5.3"
   },
   "require-dev": {
-    "dealerdirect/phpcodesniffer-composer-installer": "^1.2",
-    "deptrac/deptrac": "^4.6",
-    "friendsofphp/php-cs-fixer": "^3.95",
-    "infection/infection": "^0.35.6",
-    "kubawerlos/php-cs-fixer-custom-fixers": "^3.37",
-    "phpcompatibility/php-compatibility": "^10.0@alpha",
-    "phpcsstandards/phpcsextra": "^1.5",
-    "phpcsstandards/phpcsutils": "^1.2",
-    "phpmd/phpmd": "^3.0",
-    "phpstan/extension-installer": "^1.4",
-    "phpstan/phpstan-phpunit": "^2.0",
-    "phpstan/phpstan-strict-rules": "^2.0",
-    "phpstan/phpstan": "^2.1",
-    "phpunit/phpunit": "^12.5",
-    "rector/rector": "^2.4",
-    "slevomat/coding-standard": "^8.28",
-    "spaze/phpstan-disallowed-calls": "^4.14",
-    "squizlabs/php_codesniffer": "^4.0"
+    "brianium/paratest": "^7.20",
+    "deptrac/deptrac": "^4.7",
+    "friendsofphp/php-cs-fixer": "^3.65",
+    "infection/infection": "^0.35",
+    "phpstan/phpstan": "^2.0",
+    "phpstan/phpstan-deprecation-rules": "^2.0",
+    "phpstan/phpstan-doctrine": "^2.1",
+    "phpstan/phpstan-phpunit": "^2.1",
+    "phpstan/phpstan-symfony": "^2.1",
+    "phpunit/phpunit": "^12.0",
+    "rector/rector": "^2.9",
+    "shipmonk/composer-dependency-analyser": "^1.8",
+    "shipmonk/dead-code-detector": "^1.6",
+    "spaze/phpstan-disallowed-calls": "^4.15",
+    "spomky-labs/cbor-php": "^3.5",
+    "symfony/browser-kit": "7.4.*",
+    "symfony/cache": "7.4.*",
+    "symfony/css-selector": "7.4.*",
+    "symfony/dom-crawler": "7.4.*",
+    "symfony/maker-bundle": "^1.61",
+    "symfony/stopwatch": "7.4.*",
+    "symfony/web-profiler-bundle": "7.4.*",
+    "vincentlanglet/twig-cs-fixer": "^4.2"
+  },
+  "config": {
+    "allow-plugins": {
+      "infection/extension-installer": true,
+      "symfony/flex": true,
+      "symfony/runtime": true
+    },
+    "platform": {
+      "php": "8.3.0"
+    },
+    "sort-packages": true
   },
   "autoload": {
     "psr-4": {
@@ -60,111 +110,148 @@
       "App\\Tests\\": "tests/"
     }
   },
-  "config": {
-    "process-timeout": 0,
-    "platform": {
-      "php": "8.3.0"
+  "scripts": {
+    "auto-scripts": {
+      "cache:clear": "symfony-cmd",
+      "assets:install %PUBLIC_DIR%": "symfony-cmd"
     },
-    "vendor-dir": "vendor/",
-    "optimize-autoloader": true,
-    "allow-plugins": {
-      "phpstan/extension-installer": true,
-      "dealerdirect/phpcodesniffer-composer-installer": true,
-      "infection/extension-installer": true
-    }
+    "post-install-cmd": [
+      "@auto-scripts"
+    ],
+    "post-update-cmd": [
+      "@auto-scripts"
+    ],
+    "check-all": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/check-all.php"
+    ],
+    "check-release": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/check-release.php"
+    ],
+    "// ---- Vor Schrit 2,5 ----": "",
+    "verify-phase": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/verify-phase.php"
+    ],
+    "check-fast": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/check-all.php --fast"
+    ],
+    "check-backend": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/check-all.php --only=backend"
+    ],
+    "check-htaccess": "@php scripts/check-htaccess.php",
+    "check-css-tokens": "@php scripts/check-css-tokens.php",
+    "check-deps": "@php vendor/bin/composer-dependency-analyser --config=composer-dependency-analyser.php",
+    "check-secrets": "gitleaks detect --source . --no-banner --redact -v",
+    "check-secrets-staged": "gitleaks protect --staged --no-banner --redact -v",
+    "test-mariadb": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/test-mariadb.php"
+    ],
+    "// ---- Vor Schrit 2,5 -----": "",
+    "fix": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/fix-smart.php"
+    ],
+    "fix-all": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/fix-smart.php --all"
+    ],
+    "test": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
+      "@php bin/paratest --processes=4 --no-coverage"
+    ],
+    "test-8": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
+      "@php bin/paratest --processes=8 --no-coverage"
+    ],
+    "test-single": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
+      "@php bin/phpunit --no-coverage"
+    ],
+    "test-debug": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=debug",
+      "@php bin/phpunit --order-by=defects --stop-on-defect"
+    ],
+    "test-coverage": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=coverage",
+      "@php bin/paratest --processes=12"
+    ],
+    "test-coverage-domain": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/check-domain-coverage.php --min=90"
+    ],
+    "test-mutation": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
+      "@php -d xdebug.mode=off -d pcov.enabled=1 -d pcov.directory=src vendor/bin/infection --configuration=infection.json5 --threads=12 --min-msi=80 --min-covered-msi=85 --show-mutations=0"
+    ],
+    "test-mutation-diff": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
+      "@php -d xdebug.mode=off -d pcov.enabled=1 -d pcov.directory=src vendor/bin/infection --configuration=infection.json5 --git-diff-lines --git-diff-base=HEAD --threads=12 --min-msi=80 --min-covered-msi=85 --show-mutations=0"
+    ],
+    "analyse": [
+      "@putenv XDEBUG_MODE=off",
+      "phpstan analyse --memory-limit=1G"
+    ],
+    "deptrac": [
+      "@putenv XDEBUG_MODE=off",
+      "deptrac analyse --config-file=deptrac.yaml"
+    ],
+    "cs-check": [
+      "@putenv XDEBUG_MODE=off",
+      "php-cs-fixer fix --dry-run --diff"
+    ],
+    "cs-fix": "php-cs-fixer fix",
+    "rector-check": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
+      "rector process --dry-run"
+    ],
+    "rector-check-nocache": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
+      "rector process --dry-run --clear-cache"
+    ],
+    "rector-fix": [
+      "Composer\\Config::disableProcessTimeout",
+      "rector process"
+    ],
+    "lint-twig": [
+      "@putenv XDEBUG_MODE=off",
+      "php bin/console lint:twig templates --show-deprecations"
+    ],
+    "twig-cs-check": [
+      "@putenv XDEBUG_MODE=off",
+      "twig-cs-fixer lint templates --no-ansi"
+    ],
+    "twig-cs-fix": "twig-cs-fixer fix templates --no-ansi",
+    "lint-yaml": [
+      "@putenv XDEBUG_MODE=off",
+      "php bin/console lint:yaml config deptrac.yaml --parse-tags"
+    ],
+    "lint-container": [
+      "@putenv XDEBUG_MODE=off",
+      "php bin/console lint:container"
+    ],
+    "db-migrate": "php bin/console doctrine:migrations:migrate --no-interaction",
+    "db-migrate-dry-run": "php bin/console doctrine:migrations:migrate --dry-run --no-interaction",
+    "db-migrate-status": "php bin/console doctrine:migrations:status",
+    "cache-clear": "php bin/console cache:clear"
   },
   "extra": {
-    "tested-php-versions": ["8.3", "8.5"]
-  },
-  "scripts": {
-    "// --- PHASE 0: SETUP & LIFECYCLE ---": "Initialisierung und Bereinigung",
-    "generate-context": "php scripts/generate_context.php",
-    "legacy:collect": "pwsh.exe -ExecutionPolicy Bypass -Command \"& (Get-Item scripts/Collect-All*.ps1).FullName\"",
-    "setup": "@php scripts/console.php init",
-    "clear": "@php scripts/console.php clear",
-    "//post-install-cmd": "@setup",
-    "//post-update-cmd": "@setup",
-    "post-autoload-dump": "@setup",
-
-    "// --- PHASE 1: STATIC ANALYSIS (CHECKING) ---": "Read-Only Qualitätsprüfungen",
-    "chk:stan-create-baseline": "phpstan analyse --generate-baseline",
-    "// ------": "",
-    "chk:stan": "phpstan analyse --memory-limit=2G",
-    "chk:cs": "phpcs",
-    "chk:style": "php-cs-fixer fix --dry-run --diff --no-interaction",
-    "chk:md": "phpmd analyze src --format text --ruleset phpmd.xml.dist",
-    "chk:cpd": "php -d error_reporting=24575 -d display_errors=0 tools/phpcpd.phar src/ --min-lines=5 --min-tokens=70",
-    "chk:modern": "rector process --dry-run",
-    "chk:arch": "deptrac analyse --config-file=deptrac.yaml",
-    "chk:arch:uncovered": "deptrac analyse --config-file=deptrac.yaml --report-uncovered",
-
-    "// --- Frontend Checks ---": "Frontend",
-    "chk:js": "npx eslint src/assets/js/",
-    "chk:css": "npx stylelint \"src/assets/scss/**/*.scss\"",
-
-    "// --- PHASE 1.1: PHPStan ANALYSIS PRO SCHICHT (CHECKING) ---": "Read-Only Qualitätsprüfungen",
-    "chk:stan:modules": "phpstan analyse src/Modules --level max --memory-limit=2G",
-    "chk:stan:shared": "phpstan analyse src/SharedKernel --level max --memory-limit=2G",
-    "chk:stan:application": "phpstan analyse src/Application --level max --memory-limit=2G",
-    "chk:stan:contracts": "phpstan analyse src/Contracts --level max --memory-limit=2G",
-    "chk:stan:bootstrap": "phpstan analyse src/Bootstrap --level max --memory-limit=2G",
-    "chk:stan:public": "phpstan analyse public --level max --memory-limit=2G",
-
-    "// --- PHASE 2: TESTING ---": "Automatisierte Tests",
-    "test:wiring": "php scripts/smoke_test.php",
-    "test": "phpunit",
-    "test:full": "phpunit --display-deprecations",
-    "test:full:all": "phpunit --display-deprecations --display-notices --display-skipped",
-    "test:coverage": "phpunit --coverage-html .build/reports/phpunit-html",
-    "test:mutation": "infection --threads=max --show-mutations --coverage=.cache/phpunit",
-    "test:mutation:full": "infection --threads=max --show-mutations",
-    "test:mutation:kernel": "infection --threads=max --show-mutations --coverage=.cache/phpunit --filter=src/SharedKernel",
-
-    "// --- PHASE 3: FIXING & FORMATTING ---": "Aktive Code-Manipulation",
-    "fix:modern": "rector process",
-    "fix:style": "php-cs-fixer fix --allow-risky=yes",
-    "fix:cs": "phpcbf",
-
-    "// --- Frontend Fixes ---": "Frontend",
-    "fix:js": "npx eslint src/assets/js/ --fix",
-    "fix:css": "npx stylelint \"src/assets/scss/**/*.scss\" --fix",
-
-    "// --- PHASE 4: CI / AUTOMATION ---": "Spezifische Reports für Pipelines",
-    "mkdir:reports": "@php -r \"is_dir('.build/reports') || mkdir('.build/reports', 0777, true);\"",
-    "ci:phpstan": [
-      "@mkdir:reports",
-      "phpstan analyse --error-format=checkstyle --no-progress > .build/reports/phpstan.xml || true"
-    ],
-    "ci:test": ["@mkdir:reports", "phpunit --log-junit .build/reports/junit.xml"],
-    "ci:cs": [
-      "@mkdir:reports",
-      "phpcs --report=checkstyle --report-file=.build/reports/phpcs.xml || true"
-    ],
-    "ci:md": [
-      "@mkdir:reports",
-      "phpmd analyze src --format xml --ruleset phpmd.xml.dist --reportfile-xml .build/reports/phpmd.xml || true"
-    ],
-
-    "// --- PHASE 5: MAINTENANCE & UTILS ---": "Hilfswerkzeuge",
-    "util:up": "@php scripts/console.php up",
-    "util:dump": "composer dump-autoload -o",
-    "util:pkg-up": ["npm audit fix", "composer update", "@util:up"],
-
-    "// --- MASTER COMMANDS ---": "Zusammengefasste Workflows",
-    "chk": ["@qa"],
-    "fix": ["@fmt", "@fix:cs"],
-    "fix:cache": ["@php -r \"array_map('unlink', glob('cache/*'));\"", "@fix"],
-    "fmt": ["@fix:modern", "@fix:style"],
-    "qa": [
-      "@chk:style",
-      "@chk:cs",
-      "@chk:md",
-      "@chk:cpd",
-      "@chk:arch",
-      "@chk:modern",
-      "@chk:stan",
-      "@test"
-    ],
-    "qa:full": ["@qa", "@test:mutation"]
+    "symfony": {
+      "allow-contrib": false,
+      "require": "7.4.*"
+    }
   }
 }

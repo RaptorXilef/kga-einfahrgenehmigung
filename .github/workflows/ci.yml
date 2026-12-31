@@ -1,0 +1,243 @@
+name: CI Quality Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality:
+    name: PHP 8.3 & Vite Quality Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v7
+
+      - name: PHP 8.3 einrichten
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: ctype, gd, iconv, intl, mbstring, openssl, pdo, pdo_mysql, pdo_sqlite, xml, zip
+          ini-values: upload_max_filesize=16M, post_max_size=16M
+          tools: composer:v2
+
+      - name: Composer-Cache pruefen
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+      - name: Composer-Cache wiederherstellen
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      - name: Composer-Abhaengigkeiten installieren
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "npm"
+
+      - name: npm-Abhaengigkeiten installieren
+        run: npm ci
+
+      - name: Biome pruefen
+        run: npm run chk:biome
+
+      - name: CSS Token Guardrails pruefen
+        run: composer check-css-tokens
+
+      - name: TypeScript pruefen
+        run: npm run typecheck
+
+      - name: TypeScript Unit Tests (node --test)
+        run: npm run test:unit
+
+      - name: Knip (Unused Code) pruefen
+        run: npm run chk:unused
+
+      - name: Vite Production Build testen
+        run: npm run build
+
+      - name: Composer validate
+        run: composer validate --strict --no-interaction
+
+      - name: Composer Dependency Analyser pruefen
+        run: composer check-deps
+
+      - name: Apache .htaccess pruefen
+        run: composer check-htaccess
+
+      - name: Symfony YAML, Twig & Container pruefen
+        run: |
+          composer lint-yaml
+          composer lint-twig
+          composer twig-cs-check
+          composer lint-container
+
+      - name: PHP-CS-Fixer pruefen
+        run: composer cs-check
+
+      - name: Rector pruefen
+        run: composer rector-check
+
+      - name: PHPStan Analyse
+        run: composer analyse
+
+      - name: Deptrac Architektur-Guard
+        run: composer deptrac
+
+      - name: PHPUnit Tests
+        run: composer test
+
+  mariadb-parity:
+    name: MariaDB 10.11 Parity (Migrations & Smoke Suite)
+    runs-on: ubuntu-latest
+
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "yes"
+          MARIADB_DATABASE: [TEST_DB_NAME_TESTS]
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v7
+
+      - name: PHP 8.3 einrichten
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: ctype, fileinfo, gd, iconv, intl, mbstring, openssl, pdo, pdo_mysql, pdo_sqlite, xml, zip
+          ini-values: upload_max_filesize=16M, post_max_size=16M
+          tools: composer:v2
+
+      - name: Composer-Cache pruefen
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+      - name: Composer-Cache wiederherstellen
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      - name: Composer-Abhaengigkeiten installieren
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: MariaDB-Paritaetstests ausfuehren
+        env:
+          MARIADB_TEST_DATABASE_URL: "mysql://root:@127.0.0.1:3306/[TEST_DB_NAME_TESTS]?serverVersion=10.11.0-MariaDB&charset=utf8mb4"
+        run: composer test-mariadb
+
+  security-audit:
+    name: Security Audits & Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken (volle Git-Historie)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: PHP 8.3 einrichten
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+
+      - name: Composer Security Audit
+        run: composer audit --locked --no-interaction
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "npm"
+
+      - name: npm Security Audit (High/Critical)
+        run: npm audit --package-lock-only --audit-level=high
+
+      - name: Gitleaks Secret Scan (Open-Source CLI)
+        run: |
+          GITLEAKS_VERSION="8.24.2"
+          ARCHIVE="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          BASE_URL="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          TMP_DIR="$(mktemp -d)"
+          curl -fsSL "${BASE_URL}/${ARCHIVE}" -o "${TMP_DIR}/${ARCHIVE}"
+          curl -fsSL "${BASE_URL}/gitleaks_${GITLEAKS_VERSION}_checksums.txt" -o "${TMP_DIR}/checksums.txt"
+          (cd "${TMP_DIR}" && grep "[[:space:]]${ARCHIVE}$" checksums.txt | sha256sum -c -)
+          tar -xzf "${TMP_DIR}/${ARCHIVE}" -C "${TMP_DIR}" gitleaks
+          "${TMP_DIR}/gitleaks" detect --source . --no-banner --redact --verbose
+
+  e2e-playwright:
+    name: Playwright E2E & WCAG 2.1 AA (Chromium)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v7
+
+      - name: PHP 8.3 einrichten
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: ctype, gd, iconv, intl, mbstring, openssl, pdo, pdo_mysql, pdo_sqlite, xml, zip
+          ini-values: upload_max_filesize=16M, post_max_size=16M
+          tools: composer:v2
+
+      - name: Composer-Cache pruefen
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+      - name: Composer-Cache wiederherstellen
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      - name: Composer-Abhaengigkeiten installieren
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "npm"
+
+      - name: npm-Abhaengigkeiten installieren
+        run: npm ci
+
+      - name: Vite Production Build erstellen
+        run: npm run build
+
+      - name: Chromium fuer Playwright installieren
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright E2E & Accessibility Suite ausfuehren
+        run: npm run test:e2e
+
+      - name: Playwright-Report bei Fehler hochladen
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

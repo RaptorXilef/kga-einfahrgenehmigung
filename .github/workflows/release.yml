@@ -1,0 +1,151 @@
+name: Build and Deploy (FTPS)
+
+on:
+  #release:
+  #  types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-ftps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build & Deploy (PHP 8.3 + Vite -> FTPS)
+    runs-on: ubuntu-latest
+
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE26: true
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v7
+
+      - name: PHP 8.3 einrichten
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: ctype, gd, iconv, intl, mbstring, openssl, pdo, pdo_mysql, pdo_sqlite, xml, zip
+          ini-values: upload_max_filesize=16M, post_max_size=16M
+          tools: composer:v2
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "npm"
+
+      - name: Abhaengigkeiten installieren & Vite Production Assets bauen
+        run: |
+          composer install --prefer-dist --no-progress --no-interaction
+          npm ci
+          npm run chk:biome
+          composer check-css-tokens
+          npm run typecheck
+          npm run test:unit
+          npm run chk:unused
+          npm run build
+
+      - name: Quality Checks (Backend, Architektur & Tests)
+        run: |
+          composer validate --strict --no-interaction
+          composer check-deps
+          composer check-htaccess
+          composer lint-yaml
+          composer lint-twig
+          composer twig-cs-check
+          composer lint-container
+          composer cs-check
+          composer rector-check
+          composer analyse
+          composer deptrac
+          composer test
+
+      - name: Production Vendor bauen (ohne Dev-Pakete)
+        env:
+          APP_ENV: prod
+          APP_DEBUG: "0"
+        run: |
+          rm -rf vendor var/cache
+          composer install --no-dev --optimize-autoloader --classmap-authoritative --no-interaction --no-scripts
+          php bin/console assets:install public --env=prod
+
+      - name: Deploy auf Zielserver per FTPS
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          server-dir: ${{ secrets.SERVER_DIR }}
+          dangerous-clean-slate: false
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/.github/**
+            **/.husky/**
+            **/.vscode/**
+            **/.cache/**
+            **/.antigravityignore
+            **/node_modules/**
+            **/tests/**
+            **/scripts/**
+            **/docs/**
+            **/var/**
+            **/data/**
+            **/.env.local
+            **/.env.*.local
+            **/.env.local.php
+            **/.env.dev
+            **/.env.test
+            **/.phpunit.cache/**
+            **/.php-cs-fixer.cache
+            **/.php-cs-fixer.dist.php
+            **/phpstan.dist.neon
+            **/phpstan-baseline.neon
+            **/phpunit.dist.xml
+            **/infection.json5
+            **/deptrac.yaml
+            **/rector.php
+            **/tsconfig.json
+            **/biome.json
+            **/knip.json
+            **/commitlint.config.cjs
+            **/.release-it.js
+            **/package.json
+            **/package-lock.json
+            **/vite.config.ts
+            **/playwright.config.ts
+            **/playwright-report/**
+            **/test-results/**
+            **/_*
+            **/GEMINI.md
+            **/SECURITY.md
+            **/CLA.md
+            **/CONTRIBUTING.md
+            **/.env.prod.local.example
+            **/.env.test.local*
+            **/composer-dependency-analyser.php
+            **/.serena/**
+            **/.twig-cs-fixer.dist.php
+            **/.twig-cs-fixer.cache
+            **/.gitleaks*
+
+      - name: Run remote database migrations
+        env:
+          DEPLOY_MIGRATE_URL: ${{ secrets.DEPLOY_MIGRATE_URL }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        if: env.DEPLOY_MIGRATE_URL != '' && env.DEPLOY_TOKEN != ''
+        run: |
+          curl \
+            --fail-with-body \
+            --silent \
+            --show-error \
+            --max-time 60 \
+            --retry 2 \
+            --retry-delay 5 \
+            -X POST \
+            -H "X-Deploy-Token: ${DEPLOY_TOKEN}" \
+            -H "Accept: application/json" \
+            "${DEPLOY_MIGRATE_URL}"
