@@ -1,10 +1,10 @@
 {
   "name": "@raptorxilef/kga-einfahrgenehmigung",
-  "version": "0.83.4",
+  "version": "1.0.0-dev",
   "license": "UNLICENSED",
   "author": "Felix Maywald <RaptorXilef>",
   "private": true,
-  "description": "Dienstplanung und Zeiterfassung mit Symfony 7.4 LTS, Vite 8, VSA und DDD (Datenbank-Modus & AES-256-Export)",
+  "description": "KGA Einfahrgenehmigung - Single-Association Verwaltung, Pruefung und Abrechnung von Einfahrgenehmigungen mit Symfony 7.4 LTS, Vite 8, VSA und DDD",
   "type": "module",
   "scripts": {
     "//install": "npm install --include=optional",

@@ -1,5 +1,5 @@
 # deptrac.yaml
-# Strict VSA & DDD architecture guard for the modular monolith
+# Strict VSA & DDD architecture guard for KGA Einfahrgenehmigung (Single-Association Modular Monolith)
 deptrac:
   paths:
     - src
@@ -12,35 +12,25 @@ deptrac:
         - type: directory
           value: src/SharedKernel/Domain/.*
 
-    - name: ShiftPlanningDomain
+    - name: IdentityDomain
       collectors:
         - type: directory
-          value: src/ShiftPlanning/Domain/.*
+          value: src/Identity/Domain/.*
 
-    - name: AutomationDomain
+    - name: PermitDomain
       collectors:
         - type: directory
-          value: src/Automation/Domain/.*
+          value: src/Permit/Domain/.*
 
-    - name: TimeTrackingDomain
+    - name: VoucherDomain
       collectors:
         - type: directory
-          value: src/TimeTracking/Domain/.*
+          value: src/Voucher/Domain/.*
 
-    - name: AbsenceRequestsDomain
+    - name: FinanceDomain
       collectors:
         - type: directory
-          value: src/AbsenceRequests/Domain/.*
-
-    - name: NotificationsDomain
-      collectors:
-        - type: directory
-          value: src/Notifications/Domain/.*
-
-    - name: SupportDomain
-      collectors:
-        - type: directory
-          value: src/Support/Domain/.*
+          value: src/Finance/Domain/.*
 
     # Global shared layers
     - name: SharedKernel
@@ -61,88 +51,53 @@ deptrac:
     # Bounded Contexts (Vertical Slices)
     - name: Identity
       collectors:
-        - type: directory
-          value: src/Identity/.*
+        - type: bool
+          must:
+            - type: directory
+              value: src/Identity/.*
+          must_not:
+            - type: directory
+              value: src/Identity/Domain/.*
 
-    - name: Facility
-      collectors:
-        - type: directory
-          value: src/Facility/.*
-
-    - name: StaffManagement
-      collectors:
-        - type: directory
-          value: src/StaffManagement/.*
-
-    - name: ShiftPlanning
+    - name: Permit
       collectors:
         - type: bool
           must:
             - type: directory
-              value: src/ShiftPlanning/.*
+              value: src/Permit/.*
           must_not:
             - type: directory
-              value: src/ShiftPlanning/Domain/.*
+              value: src/Permit/Domain/.*
 
-    - name: WorkspaceStorage
+    - name: Voucher
       collectors:
-        - type: directory
-          value: src/WorkspaceStorage/.*
+        - type: bool
+          must:
+            - type: directory
+              value: src/Voucher/.*
+          must_not:
+            - type: directory
+              value: src/Voucher/Domain/.*
+
+    - name: Finance
+      collectors:
+        - type: bool
+          must:
+            - type: directory
+              value: src/Finance/.*
+          must_not:
+            - type: directory
+              value: src/Finance/Domain/.*
 
     - name: Reporting
       collectors:
         - type: directory
           value: src/Reporting/.*
 
-    - name: Automation
+    - name: System
       collectors:
-        - type: bool
-          must:
-            - type: directory
-              value: src/Automation/.*
-          must_not:
-            - type: directory
-              value: src/Automation/Domain/.*
-
-    - name: TimeTracking
-      collectors:
-        - type: bool
-          must:
-            - type: directory
-              value: src/TimeTracking/.*
-          must_not:
-            - type: directory
-              value: src/TimeTracking/Domain/.*
-
-    - name: AbsenceRequests
-      collectors:
-        - type: bool
-          must:
-            - type: directory
-              value: src/AbsenceRequests/.*
-          must_not:
-            - type: directory
-              value: src/AbsenceRequests/Domain/.*
-
-    - name: Notifications
-      collectors:
-        - type: bool
-          must:
-            - type: directory
-              value: src/Notifications/.*
-          must_not:
-            - type: directory
-              value: src/Notifications/Domain/.*
-
-    - name: Support
-      collectors:
-        - type: bool
-          must:
-            - type: directory
-              value: src/Support/.*
-          must_not:
-            - type: directory
-              value: src/Support/Domain/.*
+        - type: directory
+          value: src/System/.*
 
     # Application bootstrap
     - name: Bootstrap
@@ -175,35 +130,22 @@ deptrac:
     SharedKernelDomain:
       - Vendor
 
-    ShiftPlanningDomain:
+    IdentityDomain:
       - SharedKernelDomain
       - Contracts
       - Vendor
 
-    AutomationDomain:
-      - SharedKernelDomain
-      - ShiftPlanningDomain
-      - Contracts
-      - Vendor
-
-    TimeTrackingDomain:
-      - SharedKernelDomain
-      - ShiftPlanningDomain
-      - Contracts
-      - Vendor
-
-    AbsenceRequestsDomain:
-      - SharedKernelDomain
-      - ShiftPlanningDomain
-      - Contracts
-      - Vendor
-
-    NotificationsDomain:
+    PermitDomain:
       - SharedKernelDomain
       - Contracts
       - Vendor
 
-    SupportDomain:
+    VoucherDomain:
+      - SharedKernelDomain
+      - Contracts
+      - Vendor
+
+    FinanceDomain:
       - SharedKernelDomain
       - Contracts
       - Vendor
@@ -228,95 +170,46 @@ deptrac:
     # ---------------------------------------------------------
     # BOUNDED CONTEXTS (isolated Vertical Slices)
     # ---------------------------------------------------------
-    Facility:
-      - SharedKernelDomain
-      - SharedKernel
-      - Contracts
-      - FrameworkAndOrm
-      - Vendor
-
     Identity:
+      - IdentityDomain
       - SharedKernelDomain
       - SharedKernel
       - Contracts
       - FrameworkAndOrm
       - Vendor
 
-    StaffManagement:
+    Permit:
+      - PermitDomain
       - SharedKernelDomain
       - SharedKernel
       - Contracts
       - FrameworkAndOrm
       - Vendor
 
-    ShiftPlanning:
-      - ShiftPlanningDomain
+    Voucher:
+      - VoucherDomain
       - SharedKernelDomain
       - SharedKernel
       - Contracts
       - FrameworkAndOrm
       - Vendor
 
-    # Database persistence adapter and encrypted AES-256 ZIP data exporter across slices via Contracts + Domain
-    WorkspaceStorage:
+    Finance:
+      - FinanceDomain
       - SharedKernelDomain
       - SharedKernel
-      - ShiftPlanningDomain
       - Contracts
       - FrameworkAndOrm
       - Vendor
 
-    # Read-only projections across slices via Contracts + Domain
     Reporting:
       - SharedKernelDomain
       - SharedKernel
-      - ShiftPlanningDomain
       - Contracts
       - FrameworkAndOrm
       - Vendor
 
-    # Rule engine validates drafts against ShiftPlanningDomain
-    Automation:
-      - AutomationDomain
-      - SharedKernelDomain
-      - SharedKernel
-      - ShiftPlanningDomain
-      - Contracts
-      - FrameworkAndOrm
-      - Vendor
-
-    # Optional live punch clock, retroactive revision trail & employee four-eyes confirmation
-    TimeTracking:
-      - TimeTrackingDomain
-      - SharedKernelDomain
-      - SharedKernel
-      - ShiftPlanningDomain
-      - Contracts
-      - FrameworkAndOrm
-      - Vendor
-
-    # Self-service absence requests, quotas, sick-leave wizard & work-time correction requests
-    AbsenceRequests:
-      - AbsenceRequestsDomain
-      - SharedKernelDomain
-      - SharedKernel
-      - ShiftPlanningDomain
-      - Contracts
-      - FrameworkAndOrm
-      - Vendor
-
-    # In-app notification inbox, unread badge, and multi-provider outbound mail
-    Notifications:
-      - NotificationsDomain
-      - SharedKernelDomain
-      - SharedKernel
-      - Contracts
-      - FrameworkAndOrm
-      - Vendor
-
-    # Internal support & bug ticket system with shared admin state and tagging
-    Support:
-      - SupportDomain
+    System:
       - SharedKernelDomain
       - SharedKernel
       - Contracts

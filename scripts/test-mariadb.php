@@ -127,7 +127,7 @@ if ($databaseUrl === null) {
     fwrite(STDERR, "[ABORT] MARIADB_TEST_DATABASE_URL ist nicht konfiguriert.\n\n");
     fwrite(STDERR, "Fuer lokale MariaDB-Paritaetstests bitte eine gitignorierte Datei `.env.test.local` im Projektstamm anlegen\n");
     fwrite(STDERR, "(Vorlage: `.env.test.local.example`) mit folgendem Inhalt:\n\n");
-    fwrite(STDERR, "  MARIADB_TEST_DATABASE_URL=\"mysql://root:@127.0.0.1:3306/dienstplan_zeiterfassung_tests?serverVersion=10.4.32-MariaDB&charset=utf8mb4\"\n\n");
+    fwrite(STDERR, "  MARIADB_TEST_DATABASE_URL=\"mysql://root:@127.0.0.1:3306/kga_einfahrts_manager_v2_tests?serverVersion=10.4.32-MariaDB&charset=utf8mb4\"\n\n");
     fwrite(STDERR, "Danach erneut `composer test-mariadb` ausfuehren.\n");
     exit(1);
 }
@@ -162,7 +162,7 @@ if (
     || $rawPath === '_tests'
 ) {
     fwrite(STDERR, sprintf(
-        "[ABORT] Sicherheits-Guard: Datenbankname '%s' abgelehnt (muss alphanumerisch/Unterstrich sein und zwingend auf '_tests' enden, z. B. 'dienstplan_zeiterfassung_tests').\n",
+        "[ABORT] Sicherheits-Guard: Datenbankname '%s' abgelehnt (muss alphanumerisch/Unterstrich sein und zwingend auf '_tests' enden, z. B. 'kga_einfahrts_manager_v2_tests').\n",
         $rawPath,
     ));
     exit(1);
@@ -265,17 +265,15 @@ $childExtArgs = $resolveExtensionArgs(['pdo_mysql', 'pdo_sqlite', 'zip', 'gd']);
 
 $smokeTests = [
     'tests/Functional/MigrationsSchemaSyncTest.php',
-    'tests/Functional/SelectiveDatabaseFieldEncryptionWorkflowTest.php',
-    'tests/Functional/Security/IdleTimeoutWorkflowTest.php',
-    'tests/Functional/ShiftPlanning/ScheduleWorkflowTest.php',
-    'tests/Functional/TimeTrackingWorkflowTest.php',
+    'tests/Functional/SecurityHardeningTest.php',
+    'tests/Functional/Performance/NPlusOneQueryGuardTest.php',
 ];
 
 /** @var list<array{name: string, cmd: list<string>}> $steps */
 $steps = [
     [
         'name' => 'Doctrine Migrations (MariaDB)',
-        'cmd' => array_merge([PHP_BINARY], $childPerfArgs, $childExtArgs, ['bin/console', 'doctrine:migrations:migrate', '--no-interaction', '--no-ansi']),
+        'cmd' => array_merge([PHP_BINARY], $childPerfArgs, $childExtArgs, ['bin/console', 'doctrine:migrations:migrate', '--no-interaction', '--allow-no-migration', '--no-ansi']),
     ],
     [
         'name' => 'Doctrine Schema Validate (Full DB Sync)',

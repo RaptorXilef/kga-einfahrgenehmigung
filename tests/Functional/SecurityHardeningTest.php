@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+final class SecurityHardeningTest extends DatabaseWebTestCase
+{
+    public function testLoginResponseEnforcesStrictSecurityHeaders(): void
+    {
+        $this->client->request('GET', '/login');
+        $response = $this->client->getResponse();
+
+        self::assertSame(200, $response->getStatusCode());
+
+        $csp = (string) $response->headers->get('Content-Security-Policy', '');
+        self::assertStringContainsString("default-src 'self'", $csp);
+        self::assertStringContainsString("script-src 'self'", $csp);
+        self::assertStringContainsString("style-src 'self'", $csp);
+        self::assertStringContainsString("object-src 'none'", $csp);
+        self::assertStringContainsString("frame-ancestors 'none'", $csp);
+        self::assertStringNotContainsString('unsafe-inline', $csp);
+        self::assertStringNotContainsString('unsafe-eval', $csp);
+
+        self::assertSame('DENY', $response->headers->get('X-Frame-Options'));
+        self::assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
+        self::assertSame('strict-origin-when-cross-origin', $response->headers->get('Referrer-Policy'));
+        self::assertNotNull($response->headers->get('Permissions-Policy'));
+
+        $cacheControl = (string) $response->headers->get('Cache-Control', '');
+        self::assertStringContainsString('no-store', $cacheControl);
+        self::assertStringContainsString('private', $cacheControl);
+    }
+
+    public function testHealthEndpointReturnsJsonWithStrictHeadersAndFixedClock(): void
+    {
+        $this->clock->setNow(new \DateTimeImmutable('2026-07-15T10:30:00+02:00'));
+
+        $this->client->request('GET', '/health');
+        $response = $this->client->getResponse();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('DENY', $response->headers->get('X-Frame-Options'));
+        self::assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
+
+        $payload = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($payload);
+        self::assertSame('ok', $payload['status'] ?? null);
+        self::assertSame('2026-07-15', $payload['date'] ?? null);
+        self::assertSame('2026-07-15T10:30:00+02:00', $payload['timestamp'] ?? null);
+    }
+
+    public function testAllTwigTemplatesComplyWithStrictCspAndZeroDialogsInTables(): void
+    {
+        $templatesDir = dirname(__DIR__, 2).'/templates';
+        self::assertDirectoryExists($templatesDir);
+
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($templatesDir, \FilesystemIterator::SKIP_DOTS),
+        );
+
+        $scannedCount = 0;
+        $violations = [];
+
+        foreach ($iterator as $file) {
+            if (!$file instanceof \SplFileInfo || !$file->isFile() || !str_ends_with($file->getFilename(), '.twig')) {
+                continue;
+            }
+
+            ++$scannedCount;
+            $path = str_replace('\\', '/', $file->getPathname());
+            $content = (string) file_get_contents($file->getPathname());
+
+            if (preg_match('/<script\b/i', $content) === 1) {
+                $violations[] = sprintf('%s contains forbidden <script> tag', $path);
+            }
+
+            if (preg_match('/<style\b/i', $content) === 1) {
+                $violations[] = sprintf('%s contains forbidden <style> tag', $path);
+            }
+
+            if (preg_match('/\son[a-z]+\s*=/i', $content) === 1) {
+                $violations[] = sprintf('%s contains forbidden inline on*= handler', $path);
+            }
+
+            if (preg_match('/\sstyle\s*=/i', $content) === 1) {
+                $violations[] = sprintf('%s contains forbidden inline style= attribute', $path);
+            }
+
+            if (preg_match('/\|\s*raw\b/i', $content) === 1) {
+                $violations[] = sprintf('%s contains forbidden |raw Twig filter', $path);
+            }
+
+            if (preg_match('/<(?:td|tbody)\b[^>]*>.*?<dialog\b.*?<\/(?:td|tbody)>/is', $content) === 1) {
+                $violations[] = sprintf('%s nests <dialog> inside <td> or <tbody>', $path);
+            }
+        }
+
+        self::assertGreaterThan(0, $scannedCount, 'Expected at least one Twig template to scan.');
+        self::assertSame([], $violations, implode("\n", $violations));
+    }
+}

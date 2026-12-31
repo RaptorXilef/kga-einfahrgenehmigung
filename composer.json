@@ -2,7 +2,7 @@
   "name": "raptorxilef/kga-einfahrgenehmigung",
   "type": "project",
   "license": "proprietary",
-  "description": "",
+  "description": "KGA Einfahrgenehmigung - Single-Association Verwaltung, Pruefung und Abrechnung von Einfahrgenehmigungen (Symfony 7.4 LTS)",
   "authors": [
     {
       "name": "Felix Maywald"
@@ -123,41 +123,58 @@
     ],
     "check-all": [
       "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
       "@php scripts/check-all.php"
     ],
     "check-release": [
       "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
       "@php scripts/check-release.php"
     ],
     "// ---- Vor Schrit 2,5 ----": "",
     "verify-phase": [
       "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
       "@php scripts/verify-phase.php"
     ],
     "check-fast": [
       "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
       "@php scripts/check-all.php --fast"
     ],
     "check-backend": [
       "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
       "@php scripts/check-all.php --only=backend"
     ],
-    "check-htaccess": "@php scripts/check-htaccess.php",
-    "check-css-tokens": "@php scripts/check-css-tokens.php",
-    "check-deps": "@php vendor/bin/composer-dependency-analyser --config=composer-dependency-analyser.php",
+    "check-htaccess": [
+      "@putenv XDEBUG_MODE=off",
+      "@php scripts/check-htaccess.php"
+    ],
+    "check-css-tokens": [
+      "@putenv XDEBUG_MODE=off",
+      "@php scripts/check-css-tokens.php"
+    ],
+    "check-deps": [
+      "@putenv XDEBUG_MODE=off",
+      "@php vendor/bin/composer-dependency-analyser --config=composer-dependency-analyser.php"
+    ],
     "check-secrets": "gitleaks detect --source . --no-banner --redact -v",
     "check-secrets-staged": "gitleaks protect --staged --no-banner --redact -v",
     "test-mariadb": [
       "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
       "@php scripts/test-mariadb.php"
     ],
     "// ---- Vor Schrit 2,5 -----": "",
     "fix": [
       "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
       "@php scripts/fix-smart.php"
     ],
     "fix-all": [
       "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
       "@php scripts/fix-smart.php --all"
     ],
     "test": [
@@ -187,6 +204,7 @@
     ],
     "test-coverage-domain": [
       "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
       "@php scripts/check-domain-coverage.php --min=90"
     ],
     "test-mutation": [
@@ -211,7 +229,10 @@
       "@putenv XDEBUG_MODE=off",
       "php-cs-fixer fix --dry-run --diff"
     ],
-    "cs-fix": "php-cs-fixer fix",
+    "cs-fix": [
+      "@putenv XDEBUG_MODE=off",
+      "php-cs-fixer fix"
+    ],
     "rector-check": [
       "Composer\\Config::disableProcessTimeout",
       "@putenv XDEBUG_MODE=off",
@@ -224,6 +245,7 @@
     ],
     "rector-fix": [
       "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
       "rector process"
     ],
     "lint-twig": [
@@ -234,7 +256,10 @@
       "@putenv XDEBUG_MODE=off",
       "twig-cs-fixer lint templates --no-ansi"
     ],
-    "twig-cs-fix": "twig-cs-fixer fix templates --no-ansi",
+    "twig-cs-fix": [
+      "@putenv XDEBUG_MODE=off",
+      "twig-cs-fixer fix templates --no-ansi"
+    ],
     "lint-yaml": [
       "@putenv XDEBUG_MODE=off",
       "php bin/console lint:yaml config deptrac.yaml --parse-tags"
@@ -243,10 +268,22 @@
       "@putenv XDEBUG_MODE=off",
       "php bin/console lint:container"
     ],
-    "db-migrate": "php bin/console doctrine:migrations:migrate --no-interaction",
-    "db-migrate-dry-run": "php bin/console doctrine:migrations:migrate --dry-run --no-interaction",
-    "db-migrate-status": "php bin/console doctrine:migrations:status",
-    "cache-clear": "php bin/console cache:clear"
+    "db-migrate": [
+      "@putenv XDEBUG_MODE=off",
+      "php bin/console doctrine:migrations:migrate --no-interaction"
+    ],
+    "db-migrate-dry-run": [
+      "@putenv XDEBUG_MODE=off",
+      "php bin/console doctrine:migrations:migrate --dry-run --no-interaction"
+    ],
+    "db-migrate-status": [
+      "@putenv XDEBUG_MODE=off",
+      "php bin/console doctrine:migrations:status"
+    ],
+    "cache-clear": [
+      "@putenv XDEBUG_MODE=off",
+      "php bin/console cache:clear"
+    ]
   },
   "extra": {
     "symfony": {

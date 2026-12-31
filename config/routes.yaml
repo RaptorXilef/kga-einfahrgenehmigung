@@ -1,0 +1,11 @@
+controllers_identity:
+    resource:
+        path: ../src/Identity/Infrastructure/Http/Controller/
+        namespace: App\Identity\Infrastructure\Http\Controller
+    type: attribute
+
+controllers_system:
+    resource:
+        path: ../src/System/Infrastructure/Http/Controller/
+        namespace: App\System\Infrastructure\Http\Controller
+    type: attribute

@@ -1,38 +1,31 @@
 {
-    "$schema": "vendor/infection/infection/resources/schema.json",
-    "source": {
-        "directories": [
-            "src/Reporting/Application/Signature",
-            "src/Reporting/Application/Security",
-            "src/SharedKernel/Domain/Security",
-            "src/Contracts/Security",
-            "src/Contracts/Workspace",
-            "src/Identity/Domain",
-            "src/Support/Domain",
-            "src/ShiftPlanning/Domain",
-            "src/TimeTracking/Domain",
-            "src/Automation/Domain/Rules",
-            "src/Automation/Domain/AutoSchedule"
-        ],
-        "excludes": [
-            // Targeted mutation scope: 31 critical ArbZG/JArbSchG calculation, Phase 24 automation, EES, and security/RBAC kernels.
-            "/^(?!.*(?:TimesheetSnapshotHasher|TimesheetSignatureVisibilityPolicy|CronTokenHeaderMatcher|ExportPasswordPolicy|DelegationCeiling|RoleDefaultPermissions|IdleTimeoutPolicy|AccountLifecyclePolicy|EffectivePermissionResolver|EmailChangeTokenPolicy|PasswordResetTokenPolicy|RoleAllowedPermissionsPolicy|UserManagementPolicy|KioskPinPolicy|MfaEnforcementPolicy|RecoveryCodeGenerator|TotpService|CronTokenPolicy|DeployTokenPolicy|SupportContextRouteSanitizer|SupportTagNormalizer|BreakCalculator|TrackedWorkTimeCalculator|RestPeriodEvaluator|OvernightShiftPolicy|AutoShiftDurationCalculator|CrossWeekRestPeriodChecker|RollingRulePeriod|EffectiveEmployeeRulesResolver|RollingShiftCountEvaluator|RollingRosterResolver)\\.php$).+$/"
-        ]
-    },
-    "timeout": 10,
-    "tmpDir": ".cache/infection",
-    "logs": {
-        "text": "var/log/infection.log",
-        "summary": "var/log/infection-summary.log"
-    },
-    "mutators": {
-        "@default": true
-    },
-    "phpUnit": {
-        "configDir": ".",
-        "customPath": "bin/phpunit"
-    },
-    "testFramework": "phpunit",
-    "testFrameworkOptions": "--testsuite=Unit",
-    "initialTestsPhpOptions": "-d pcov.enabled=1 -d pcov.directory=src -d xdebug.mode=off"
+  "$schema": "vendor/infection/infection/resources/schema.json",
+  "source": {
+    "directories": [
+      "src/SharedKernel/Domain",
+      "src/Identity/Domain",
+      "src/Permit/Domain",
+      "src/Voucher/Domain",
+      "src/Finance/Domain"
+    ],
+    "excludes": [
+      "Time/AppTimezone.php"
+    ]
+  },
+  "timeout": 10,
+  "tmpDir": ".cache/infection",
+  "logs": {
+    "text": "var/log/infection.log",
+    "summary": "var/log/infection-summary.log"
+  },
+  "mutators": {
+    "@default": true
+  },
+  "phpUnit": {
+    "configDir": ".",
+    "customPath": "bin/phpunit"
+  },
+  "testFramework": "phpunit",
+  "testFrameworkOptions": "--testsuite=Unit",
+  "initialTestsPhpOptions": "-d pcov.enabled=1 -d pcov.directory=src -d xdebug.mode=off"
 }

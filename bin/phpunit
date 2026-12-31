@@ -1,0 +1,69 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+$projectDir = dirname(__DIR__);
+$phpunitBinary = $projectDir.'/vendor/bin/phpunit';
+
+if (!is_file($phpunitBinary)) {
+    fwrite(STDERR, "Unable to find vendor/bin/phpunit. Run composer install first.\n");
+    exit(1);
+}
+
+$command = [PHP_BINARY];
+
+$requiredExtensions = ['pdo_sqlite', 'zip', 'gd'];
+$extensionDir = ini_get('extension_dir');
+
+if (is_string($extensionDir) && $extensionDir !== '') {
+    $normalizedExtensionDir = rtrim($extensionDir, '/\\');
+
+    foreach ($requiredExtensions as $extension) {
+        if (extension_loaded($extension)) {
+            continue;
+        }
+
+        $candidateFiles = PHP_OS_FAMILY === 'Windows'
+            ? ['php_'.$extension.'.dll', $extension.'.dll']
+            : [$extension.'.so'];
+
+        foreach ($candidateFiles as $file) {
+            if (is_file($normalizedExtensionDir.DIRECTORY_SEPARATOR.$file)) {
+                $command[] = '-d';
+                $command[] = 'extension='.$extension;
+                break;
+            }
+        }
+    }
+}
+
+if (extension_loaded('pcov') && filter_var(ini_get('pcov.enabled'), FILTER_VALIDATE_BOOLEAN)) {
+    $command[] = '-d';
+    $command[] = 'pcov.enabled=1';
+    $pcovDir = ini_get('pcov.directory');
+    if (is_string($pcovDir) && $pcovDir !== '') {
+        $command[] = '-d';
+        $command[] = 'pcov.directory='.$pcovDir;
+    }
+    if (extension_loaded('xdebug')) {
+        $command[] = '-d';
+        $command[] = 'xdebug.mode=off';
+    }
+}
+
+$command[] = $phpunitBinary;
+
+/** @var list<string> $cliArgs */
+$cliArgs = isset($argv) && is_array($argv) ? array_values(array_slice($argv, 1)) : [];
+foreach ($cliArgs as $argument) {
+    $command[] = $argument;
+}
+
+$process = proc_open($command, [STDIN, STDOUT, STDERR], $pipes, $projectDir);
+if (!is_resource($process)) {
+    fwrite(STDERR, "Failed to start PHPUnit process.\n");
+    exit(1);
+}
+
+exit(proc_close($process));

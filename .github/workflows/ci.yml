@@ -104,7 +104,7 @@ jobs:
         image: mariadb:10.11
         env:
           MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "yes"
-          MARIADB_DATABASE: [TEST_DB_NAME_TESTS]
+          MARIADB_DATABASE: kga_einfahrts_manager_v2_tests
         ports:
           - 3306:3306
         options: >-
@@ -141,7 +141,7 @@ jobs:
 
       - name: MariaDB-Paritaetstests ausfuehren
         env:
-          MARIADB_TEST_DATABASE_URL: "mysql://root:@127.0.0.1:3306/[TEST_DB_NAME_TESTS]?serverVersion=10.11.0-MariaDB&charset=utf8mb4"
+          MARIADB_TEST_DATABASE_URL: "mysql://root:@127.0.0.1:3306/kga_einfahrts_manager_v2_tests?serverVersion=10.11.0-MariaDB&charset=utf8mb4"
         run: composer test-mariadb
 
   security-audit:

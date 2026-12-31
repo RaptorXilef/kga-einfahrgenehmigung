@@ -1,0 +1,53 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Anmeldung - KGA Einfahrgenehmigung{% endblock %}
+
+{% block body %}
+  <section class="auth-shell" aria-labelledby="login-heading">
+    <div class="card auth-card">
+      <header class="auth-header">
+        <div class="auth-logo-wrap">
+          <img
+            src="/assets/img/logo/kga.webp"
+            alt="Logo KGA Einfahrgenehmigung"
+            class="auth-logo"
+            width="64"
+            height="64"
+          >
+        </div>
+        <h1 id="login-heading" class="auth-title">KGA Einfahrgenehmigung</h1>
+        <p class="auth-subtitle">Anmeldung fuer Vorstand, Finanzen, Sachbearbeitung und Pruefer vor Ort.</p>
+      </header>
+
+      <form action="/login" method="post" class="auth-form" novalidate>
+        <div class="form-field">
+          <label for="login-email" class="form-label">Benutzername oder E-Mail</label>
+          <input
+            id="login-email"
+            name="email"
+            type="email"
+            class="form-input"
+            autocomplete="username"
+            required
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="login-password" class="form-label">Passwort</label>
+          <input
+            id="login-password"
+            name="password"
+            type="password"
+            class="form-input"
+            autocomplete="current-password"
+            required
+          >
+        </div>
+
+        <div class="auth-actions">
+          <button type="submit" class="btn btn-primary auth-submit">Anmelden</button>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

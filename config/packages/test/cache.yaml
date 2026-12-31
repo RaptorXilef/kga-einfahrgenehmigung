@@ -1,0 +1,6 @@
+parameters:
+    env(TEST_TOKEN): 'main'
+
+framework:
+    cache:
+        prefix_seed: 'kga_einfahrgenehmigung_test_%env(TEST_TOKEN)%'

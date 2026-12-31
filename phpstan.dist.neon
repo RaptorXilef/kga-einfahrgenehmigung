@@ -10,9 +10,6 @@ includes:
 parameters:
     level: 8
     paths:
-        # - bin/
-        # - config/
-        # - public/
         - src/
         - tests/
     tmpDir: .cache/phpstan
@@ -41,8 +38,10 @@ parameters:
                 - 'eval()'
             message: 'Debug- oder unsichere Funktionsaufrufe sind im Projekt nicht erlaubt.'
 
-services:
-    -
-        class: App\Tests\PHPStan\TwigAndPdfTemplateUsageProvider
-        tags:
-            - shipmonk.deadCode.memberUsageProvider
+# Optional: register a custom MemberUsageProvider if TwigFunction/TwigFilter callables
+# or PDF template renderers access DTO/ViewModel properties not traced automatically.
+# services:
+#     -
+#         class: App\Tests\PHPStan\TwigAndPdfTemplateUsageProvider
+#         tags:
+#             - shipmonk.deadCode.memberUsageProvider

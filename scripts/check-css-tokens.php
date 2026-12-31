@@ -39,12 +39,8 @@ $stripComments = static function (string $css): string {
     ) ?? $css;
 };
 
-// Dynamische Laufzeit-Custom-Properties (gesetzt via TypeScript / ScheduleCodeStylesheetBuilder)
-$runtimeAllowlist = [
-    '--code-fg',
-    '--code-bg',
-    '--note-tint',
-];
+// Dynamische Laufzeit-Custom-Properties (bei Bedarf hier explizit dokumentieren)
+$runtimeAllowlist = [];
 
 // Kontrast-Ausnahme ausschliesslich fuer @media print in assets/styles/print.css
 $printMediaHexAllowlist = [

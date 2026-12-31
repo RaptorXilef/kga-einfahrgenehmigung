@@ -17,18 +17,13 @@ const config = await conventionalCommits({
   ],
 });
 
-// Optionen sicher entpacken
 const parserOpts = config.parserOpts || config.parser || {};
 const writerOpts = config.writerOpts || config.writer || {};
-
-// DER FIX: Wir extrahieren exakt die whatBump Funktion für das Plugin!
 const whatBump = config.recommendedBumpOpts?.whatBump || config.whatBump;
 
-// Deine Custom-Regex
 parserOpts.headerPattern = /^[^a-zA-Z]*([a-zA-Z]+)(?:\(([^)]+)\))?!?:?[\s`]*(.*?)[`\s]*$/;
 parserOpts.headerCorrespondence = ['type', 'scope', 'subject'];
 
-// Deine Custom-Sortierung
 writerOpts.commitGroupsSort = (a, b) => {
   const order = [
     '🚀 Features',
@@ -49,7 +44,6 @@ writerOpts.commitGroupsSort = (a, b) => {
   return (idxA > -1 ? idxA : 99) - (idxB > -1 ? idxB : 99);
 };
 
-// Der <small>-Filter
 if (typeof writerOpts.headerPartial === 'function') {
   const originalHeaderPartial = writerOpts.headerPartial;
   writerOpts.headerPartial = (context, options) => {
@@ -64,7 +58,6 @@ export default {
       infile: 'CHANGELOG.md',
       parserOpts,
       writerOpts,
-      // Wir übergeben die Option unter dem von Release-it geforderten Namen!
       whatBump,
     },
   },

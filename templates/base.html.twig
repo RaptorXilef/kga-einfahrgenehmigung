@@ -1,0 +1,25 @@
+{% set raw_theme = app.request is not null ? app.request.cookies.get('app_theme', 'system') : 'system' %}
+{% set active_theme = raw_theme in ['light', 'dark', 'system'] ? raw_theme : 'system' %}
+<!DOCTYPE html>
+<html lang="de" data-theme="{{ active_theme }}">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}KGA Einfahrgenehmigung{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/img/fav/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/assets/img/fav/favicon-96x96.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/img/fav/apple-touch-icon.png">
+    {% block stylesheets %}
+      {{ vite_entry_link_tags('app') }}
+    {% endblock %}
+    {% block javascripts %}
+      {{ vite_entry_script_tags('app') }}
+    {% endblock %}
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Zum Hauptinhalt springen</a>
+    <main id="main-content" class="app-main">
+      {% block body %}{% endblock %}
+    </main>
+  </body>
+</html>

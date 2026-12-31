@@ -131,6 +131,11 @@ jobs:
             **/.twig-cs-fixer.dist.php
             **/.twig-cs-fixer.cache
             **/.gitleaks*
+            **/public/assets/img/test/**
+            **/public/assets/css/**
+            **/public/assets/js/**
+            **/release_notes/**
+            **/CHANGELOG.md
 
       - name: Run remote database migrations
         env:

@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\SharedKernel\Infrastructure\Http;
+
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\HttpKernel\Event\ResponseEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
+
+final readonly class SecurityHeadersSubscriber implements EventSubscriberInterface
+{
+    public function __construct(
+        #[Autowire(param: 'app.embed_frame_ancestors')]
+        private string $embedFrameAncestors = '',
+    ) {
+    }
+
+    public static function getSubscribedEvents(): array
+    {
+        return [
+            KernelEvents::RESPONSE => ['onKernelResponse', -255],
+        ];
+    }
+
+    public function onKernelResponse(ResponseEvent $event): void
+    {
+        if (!$event->isMainRequest()) {
+            return;
+        }
+
+        $request = $event->getRequest();
+        $path = $request->getPathInfo();
+        if (str_starts_with($path, '/_wdt') || str_starts_with($path, '/_profiler')) {
+            return;
+        }
+
+        $response = $event->getResponse();
+        $headers = $response->headers;
+
+        $isEmbedRoute = $path === '/embed' || str_starts_with($path, '/embed/');
+        $allowedAncestors = $isEmbedRoute ? $this->parseFrameAncestors($this->embedFrameAncestors) : [];
+
+        if ($allowedAncestors !== []) {
+            $frameAncestorsDirective = "frame-ancestors 'self' ".implode(' ', $allowedAncestors);
+            $headers->remove('X-Frame-Options');
+        } else {
+            $frameAncestorsDirective = "frame-ancestors 'none'";
+            $headers->set('X-Frame-Options', 'DENY');
+        }
+
+        $cspDirectives = [
+            "default-src 'self'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "object-src 'none'",
+            "script-src 'self'",
+            "style-src 'self'",
+            "img-src 'self' data:",
+            "font-src 'self'",
+            "connect-src 'self'",
+            $frameAncestorsDirective,
+        ];
+
+        $headers->set('Content-Security-Policy', implode('; ', $cspDirectives));
+        $headers->set('X-Content-Type-Options', 'nosniff');
+        $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+
+        if ($this->requiresNoStoreCache($path)) {
+            $headers->set('Cache-Control', 'no-store, private');
+            $headers->set('Pragma', 'no-cache');
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function parseFrameAncestors(string $raw): array
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return [];
+        }
+
+        $tokens = preg_split('/[\s,]+/', $trimmed) ?: [];
+        $valid = [];
+        foreach ($tokens as $token) {
+            if (preg_match('#^https://[a-zA-Z0-9.-]+(?::\d{1,5})?$#', $token) === 1) {
+                $valid[] = $token;
+            }
+        }
+
+        return array_values(array_unique($valid));
+    }
+
+    private function requiresNoStoreCache(string $path): bool
+    {
+        $sensitivePrefixes = [
+            '/login',
+            '/logout',
+            '/health',
+            '/verify',
+            '/forgot-password',
+            '/reset-password',
+            '/admin',
+            '/account',
+        ];
+
+        foreach ($sensitivePrefixes as $prefix) {
+            if ($path === $prefix || str_starts_with($path, $prefix.'/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

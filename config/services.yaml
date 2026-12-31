@@ -1,0 +1,33 @@
+parameters:
+    app.timezone: '%env(string:APP_TIMEZONE)%'
+    app.embed_frame_ancestors: '%env(string:APP_EMBED_FRAME_ANCESTORS)%'
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/Kernel.php'
+            - '../src/SharedKernel/Domain/'
+            - '../src/Identity/Domain/'
+            - '../src/Permit/Domain/'
+            - '../src/Voucher/Domain/'
+            - '../src/Finance/Domain/'
+
+    App\SharedKernel\Domain\ClockInterface: '@App\SharedKernel\Infrastructure\Time\SystemClock'
+
+when@test:
+    services:
+        App\Tests\Support\MutableClock:
+            public: true
+
+        App\SharedKernel\Domain\ClockInterface: '@App\Tests\Support\MutableClock'
+
+        App\Tests\Support\Doctrine\SqlQueryCounter:
+            public: true
+
+        App\Tests\Support\Doctrine\SqlQueryCounterMiddleware:
+            tags: ['doctrine.middleware']
