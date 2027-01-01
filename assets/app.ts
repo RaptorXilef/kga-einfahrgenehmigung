@@ -6,6 +6,8 @@ import { initAppShell } from './ui/app-shell.ts';
 import { initInfoTips } from './ui/info-tip.ts';
 import { initPasskeys } from './ui/passkeys.ts';
 import { initPasswordToggles } from './ui/password-toggle.ts';
+import { initPermitApplyForm } from './ui/permit-apply.ts';
+import { initPowSolver } from './ui/pow-solver.ts';
 import { initSectionTabs } from './ui/section-tabs.ts';
 import { initSessionIdleGuard } from './ui/session-idle.ts';
 import { initTableRowDialogs } from './ui/table-row-dialogs.ts';
@@ -22,6 +24,8 @@ function bootApplication(): void {
   initUnsavedChangesGuard();
   initSessionIdleGuard();
   initPasskeys();
+  initPermitApplyForm();
+  initPowSolver();
   document.documentElement.dataset.appReady = 'true';
 }
 

@@ -12,6 +12,20 @@ parameters:
     app.webauthn_rp_name: '%env(string:WEBAUTHN_RP_NAME)%'
     app.webauthn_allowed_origins: '%env(string:WEBAUTHN_ALLOWED_ORIGINS)%'
     app.avatar_storage_dir: '%kernel.project_dir%/var/uploads/avatars'
+    app.cron_token: '%env(string:APP_CRON_TOKEN)%'
+    app.antibot_pow_enabled: '%env(bool:APP_ANTIBOT_POW_ENABLED)%'
+    app.antibot_pow_difficulty: '%env(int:APP_ANTIBOT_POW_DIFFICULTY)%'
+    app.antibot_min_submit_seconds: '%env(int:APP_ANTIBOT_MIN_SUBMIT_SECONDS)%'
+    app.dns_mx_check_enabled: '%env(bool:APP_DNS_MX_CHECK_ENABLED)%'
+    app.disposable_feed_url: '%env(string:APP_DISPOSABLE_FEED_URL)%'
+    app.legacy_compat_board_hmac_enabled: '%env(bool:APP_LEGACY_COMPAT_BOARD_HMAC_ENABLED)%'
+    app.legacy_compat_hmac_secret: '%env(string:APP_LEGACY_COMPAT_HMAC_SECRET)%'
+    app.association_name: '%env(string:APP_ASSOCIATION_NAME)%'
+    app.max_plot_number: '%env(int:APP_MAX_PLOT_NUMBER)%'
+    app.permit_code_prefix: '%env(string:APP_PERMIT_CODE_PREFIX)%'
+    app.use_long_permit_code: '%env(bool:APP_USE_LONG_PERMIT_CODE)%'
+    app.mail_from: '%env(string:APP_MAIL_FROM)%'
+    app.calendar_url: '%env(string:APP_CALENDAR_URL)%'
 
 services:
     _defaults:
@@ -37,13 +51,31 @@ services:
     App\Contracts\Crypto\SecretEncryptorInterface: '@App\SharedKernel\Infrastructure\Crypto\Aes256GcmSecretEncryptor'
     App\Contracts\Crypto\BlindIndexInterface: '@App\SharedKernel\Infrastructure\Crypto\HmacBlindIndexService'
     App\Contracts\Audit\AuditLoggerInterface: '@App\System\Infrastructure\Audit\DoctrineAuditLogger'
+    App\Contracts\Reporting\PermitPdfRendererInterface: '@App\Reporting\Infrastructure\Pdf\PermitPdfRenderer'
+    App\Permit\Infrastructure\AntiSpam\DnsMxCheckerInterface: '@App\Permit\Infrastructure\AntiSpam\PhpDnsMxChecker'
 
     App\Permit\Domain\PermitTemplateCatalog: ~
     App\Permit\Domain\OpeningHoursAndHolidayResolver: ~
     App\Permit\Domain\PermitFinancialCalculator: ~
     App\Permit\Domain\PermitCheckEvaluator: ~
     App\Permit\Domain\PermitLifecyclePolicy: ~
-    App\Permit\Domain\PermitCodeGenerator: ~
+    App\Permit\Domain\PermitCodeGenerator:
+        arguments:
+            $prefix: '%app.permit_code_prefix%'
+            $useLongCode: '%app.use_long_permit_code%'
+    App\Permit\Domain\BotProtectionPolicy:
+        arguments:
+            $signingKey: '%kernel.secret%'
+            $minSubmitSeconds: '%app.antibot_min_submit_seconds%'
+    App\Permit\Domain\ProofOfWorkChallenge:
+        arguments:
+            $signingKey: '%kernel.secret%'
+    App\Permit\Domain\ContentSpamFilter: ~
+    App\Permit\Domain\EmailDomainPolicy: ~
+    App\Permit\Domain\LegacyBoardHmacVerifier:
+        arguments:
+            $enabled: '%app.legacy_compat_board_hmac_enabled%'
+            $secret: '%app.legacy_compat_hmac_secret%'
 
 when@test:
     parameters:
@@ -68,3 +100,8 @@ when@test:
 
         App\Tests\Support\Doctrine\SqlQueryCounterMiddleware:
             tags: ['doctrine.middleware']
+
+        App\Tests\Support\FakeHttpClient:
+            public: true
+
+        Symfony\Contracts\HttpClient\HttpClientInterface: '@App\Tests\Support\FakeHttpClient'

@@ -1,0 +1,94 @@
+{% extends 'base.html.twig' %}
+
+{% block body_class %}has-public-shell{% endblock %}
+
+{% block shell %}
+  {% set current_route = app.request is not null ? app.request.attributes.get('_route', '') : '' %}
+  {% set raw_theme = app.request is not null ? app.request.cookies.get('app_theme', 'system') : 'system' %}
+  {% set active_theme = raw_theme in ['light', 'dark', 'system'] ? raw_theme : 'system' %}
+
+  <div class="public-shell">
+    <header class="public-header">
+      <div class="public-header-inner">
+        <a href="{{ path('app_permit_apply') }}" class="public-brand">
+          <img
+            src="/assets/img/logo/kga.webp"
+            alt=""
+            class="public-brand-logo"
+            width="36"
+            height="36"
+          >
+          <span class="public-brand-text">
+            <span class="public-brand-title">{{ association_name|default('KGA Einfahrgenehmigung') }}</span>
+            <span class="public-brand-sub">Einfahrgenehmigungen</span>
+          </span>
+        </a>
+
+        <nav class="public-nav" aria-label="Oeffentliche Navigation">
+          <a
+            href="{{ path('app_permit_apply') }}"
+            class="public-nav-link{{ current_route == 'app_permit_apply' ? ' is-active' : '' }}"
+            {% if current_route == 'app_permit_apply' %}aria-current="page"{% endif %}
+          >
+            Antrag
+          </a>
+          <a
+            href="{{ path('app_permit_check') }}"
+            class="public-nav-link{{ current_route starts with 'app_permit_check' ? ' is-active' : '' }}"
+            {% if current_route starts with 'app_permit_check' %}aria-current="page"{% endif %}
+          >
+            Pruefen
+          </a>
+          <a href="{{ path('app_login') }}" class="public-nav-link">
+            Verwaltung
+          </a>
+        </nav>
+
+        <div class="theme-switcher" role="group" aria-label="Farbschema waehlen" data-theme-switcher>
+          <button
+            type="button"
+            class="theme-switch-btn{{ active_theme == 'light' ? ' is-active' : '' }}"
+            data-theme-choice="light"
+            aria-pressed="{{ active_theme == 'light' ? 'true' : 'false' }}"
+          >
+            Hell
+          </button>
+          <button
+            type="button"
+            class="theme-switch-btn{{ active_theme == 'dark' ? ' is-active' : '' }}"
+            data-theme-choice="dark"
+            aria-pressed="{{ active_theme == 'dark' ? 'true' : 'false' }}"
+          >
+            Dunkel
+          </button>
+          <button
+            type="button"
+            class="theme-switch-btn{{ active_theme == 'system' ? ' is-active' : '' }}"
+            data-theme-choice="system"
+            aria-pressed="{{ active_theme == 'system' ? 'true' : 'false' }}"
+          >
+            Auto
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content" class="public-main">
+      <div class="public-content-inner">
+        {{ include('_partials/_flashes.html.twig', {flashes: app.flashes}, with_context: false) }}
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+
+    <footer class="public-footer">
+      <div class="public-footer-inner">
+        <p class="public-footer-copy">{{ association_name|default('KGA Einfahrgenehmigung') }} - Digitales Genehmigungsportal</p>
+        <div class="public-footer-links">
+          <a href="{{ path('app_permit_apply') }}" class="public-footer-link">Neuer Antrag</a>
+          <a href="{{ path('app_permit_verify') }}" class="public-footer-link">Code bestaetigen</a>
+          <a href="{{ path('app_permit_check') }}" class="public-footer-link">Genehmigung pruefen</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+{% endblock %}

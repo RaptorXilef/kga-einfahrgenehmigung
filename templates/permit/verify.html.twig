@@ -1,0 +1,66 @@
+{% extends 'layout/public.html.twig' %}
+
+{% block title %}E-Mail bestaetigen - {{ association_name }}{% endblock %}
+
+{% block content %}
+  <section class="public-narrow-shell" aria-labelledby="verify-heading">
+    <div class="card stack-form">
+      <header class="stack-compact">
+        <h1 id="verify-heading" class="page-title">Bitte E-Mail-Adresse bestaetigen</h1>
+        <p class="card-text">
+          {% if has_pending_submission %}
+            Wir haben Ihnen soeben eine E-Mail mit einem Bestaetigungslink und einem 6-stelligen Code gesendet.
+            Klicken Sie auf den Link in der E-Mail oder geben Sie den Code hier ein.
+          {% else %}
+            Geben Sie hier Ihre E-Mail-Adresse und den 6-stelligen Bestaetigungscode aus Ihrer E-Mail ein,
+            um Ihren Antrag abzuschliessen.
+          {% endif %}
+        </p>
+      </header>
+
+      {% if error_message is not null %}
+        <div class="flash-banner flash-danger" role="alert">
+          <p class="flash-text">{{ error_message }}</p>
+        </div>
+      {% endif %}
+
+      <form action="{{ path('app_permit_verify_submit') }}" method="post" class="stack-form" novalidate>
+        <input type="hidden" name="_token" value="{{ csrf_token('permit_verify') }}">
+
+        <div class="form-field">
+          <label for="verify-email" class="form-label">E-Mail-Adresse des Antrags</label>
+          <input
+            id="verify-email"
+            name="email"
+            type="email"
+            value="{{ email_value }}"
+            class="form-input"
+            autocomplete="email"
+            required
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="verify-code" class="form-label">6-stelliger Bestaetigungscode</label>
+          <input
+            id="verify-code"
+            name="code"
+            type="text"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            class="form-input tabular-nums"
+            placeholder="z. B. 123456"
+            autocomplete="one-time-code"
+            required
+          >
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Bestaetigung abschliessen</button>
+          <a href="{{ path('app_permit_apply') }}" class="btn btn-secondary">Zurueck zum Antrag</a>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

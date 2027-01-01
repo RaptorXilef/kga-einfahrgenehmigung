@@ -1,0 +1,88 @@
+{% extends 'layout/public.html.twig' %}
+
+{% block title %}Antrag bestaetigt - {{ association_name }}{% endblock %}
+
+{% block content %}
+  <section class="public-narrow-shell" aria-labelledby="confirmation-heading">
+    <div class="card stack-form">
+      <div class="card-title-row">
+        <h1 id="confirmation-heading" class="page-title">Einfahrgenehmigung erstellt</h1>
+        <span class="badge {{ is_payment_settled ? 'badge-success' : 'badge-warning' }}">
+          {{ payment_status_label }}
+        </span>
+      </div>
+
+      <p class="card-text">
+        Ihre E-Mail-Adresse wurde bestaetigt und Ihre Einfahrgenehmigung erfolgreich angelegt.
+        Bitte bewahren Sie den Genehmigungscode und das PDF-Dokument fuer die Einfahrt auf.
+      </p>
+
+      <div class="confirmation-code-box">
+        <span class="confirmation-code-label">Genehmigungscode</span>
+        <strong class="confirmation-code-value tabular-nums">{{ permit_code }}</strong>
+      </div>
+
+      <dl class="meta-list">
+        <div class="meta-row">
+          <dt>Genehmigungsart</dt>
+          <dd>{{ template_label }} ({{ vehicle_type_label }})</dd>
+        </div>
+        <div class="meta-row">
+          <dt>Zeitraum</dt>
+          <dd class="tabular-nums">{{ valid_from }} bis {{ valid_until }}</dd>
+        </div>
+        <div class="meta-row">
+          <dt>Parzelle</dt>
+          <dd>{{ plot_number }}</dd>
+        </div>
+        <div class="meta-row">
+          <dt>Kennzeichen</dt>
+          <dd>{{ license_plate }}</dd>
+        </div>
+        <div class="meta-row">
+          <dt>Gebuehr</dt>
+          <dd class="tabular-nums">{{ price_formatted }} ({{ payment_status_label }})</dd>
+        </div>
+      </dl>
+
+      {% if not is_payment_settled and wire_reference is not null %}
+        <div class="flash-banner flash-warning" role="status">
+          <div class="stack-compact">
+            <p class="flash-text">
+              <strong>Zahlungshinweis:</strong> Bitte ueberweisen Sie {{ price_formatted }}
+              {% if due_date is not null %}bis spaetestens {{ due_date }}{% endif %}
+              unter Angabe des Verwendungszwecks:
+            </p>
+            <p class="confirmation-reference tabular-nums">{{ wire_reference }}</p>
+          </div>
+        </div>
+      {% endif %}
+
+      <div class="preview-section">
+        <h2 class="preview-section-title">Einfahr- und Ruhezeiten</h2>
+        <ul class="info-list">
+          {% for line in opening_hours %}
+            <li>{{ line }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      {% if holidays is not empty %}
+        <div class="preview-section">
+          <h2 class="preview-section-title">Feiertage im Zeitraum (keine Einfahrt)</h2>
+          <ul class="info-list">
+            {% for holiday in holidays %}
+              <li>{{ holiday }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
+      <div class="form-actions">
+        <a href="{{ path('app_permit_pdf') }}" class="btn btn-primary">Als PDF speichern</a>
+        <a href="{{ check_url }}" class="btn btn-secondary">Status pruefen</a>
+        <a href="{{ path('app_permit_apply') }}" class="btn btn-secondary">Weiteren Antrag stellen</a>
+      </div>
+    </div>
+  </section>
+{% endblock %}

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8">
+    <title>{{ association_name }} - Bestaetigung Ihres Antrags</title>
+  </head>
+  <body>
+    <h1>{{ association_name }} - Einfahrgenehmigung</h1>
+    <p>Guten Tag {{ applicant_name }},</p>
+    <p>
+      bitte bestaetigen Sie Ihre E-Mail-Adresse, um Ihren Antrag auf Einfahrgenehmigung abzuschliessen.
+    </p>
+    <ul>
+      <li>Vorlage: {{ template_label }}</li>
+      <li>Zeitraum: {{ valid_from }} bis {{ valid_until }}</li>
+      <li>Parzelle: {{ plot_number }}</li>
+      <li>Gebuehr: {{ price_formatted }}</li>
+    </ul>
+    <p>
+      <strong>Direktlink zur Bestaetigung:</strong><br>
+      <a href="{{ verify_url }}">{{ verify_url }}</a>
+    </p>
+    <p>
+      Alternativ koennen Sie folgenden 6-stelligen Bestaetigungscode auf der Webseite eingeben:
+      <strong>{{ short_code }}</strong>
+    </p>
+    <p>Dieser Link und Code sind gueltig bis {{ expires_at }} Uhr.</p>
+  </body>
+</html>

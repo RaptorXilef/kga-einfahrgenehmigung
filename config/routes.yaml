@@ -4,6 +4,12 @@ controllers_identity:
         namespace: App\Identity\Infrastructure\Http\Controller
     type: attribute
 
+controllers_permit:
+    resource:
+        path: ../src/Permit/Infrastructure/Http/Controller/
+        namespace: App\Permit\Infrastructure\Http\Controller
+    type: attribute
+
 controllers_system:
     resource:
         path: ../src/System/Infrastructure/Http/Controller/

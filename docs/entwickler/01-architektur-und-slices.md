@@ -73,6 +73,15 @@ Damit Fach-Slices (z. B. `Identity`, `Permit`, `Voucher`, `Finance`) Sicherheits
 - `Http/Controller/AuditLogController`: `GET /system/audit-log` (`app_system_audit_log`, `#[IsGranted('system.audit.view')]`).
 - `Console/RotateEncryptionKeyCommand`: Protokolliert ausgefuehrte Schluesselrotationen (`--execute`) als `system_cron`-Ereignis (`system.encryption.key_rotated`).
 
+## Reporting-Port & `@ReportingPdf`-Namespace (Phase 3B)
+
+Um `Permit` und `Reporting` gemaess `deptrac.yaml` strikt zu entkoppeln (**0 direkte Querverweise**), kommuniziert die PDF-Erzeugung ausschliesslich ueber den Cross-Slice-Port in `src/Contracts/Reporting/`:
+
+- `PermitPdfDataDto` (`src/Contracts/Reporting/PermitPdfDataDto.php`): Unveraenderliches `readonly`-DTO mit allen druckbaren Genehmigungsdaten (u. a. `permitCode`, `checkUrl`, `templateLabel`, `vehicleTypeLabel`, `validFrom`/`validUntil`, `plotNumberDisplay`, `licensePlateDisplay`, `applicantName`, `company`, `priceFormatted`, `paymentStatusLabel`, `openingHoursSummary`, `holidays`, `issuedAt`, `isAnonymized`, `isPermanent`, `quarters`, `purpose`, `associationName`, `baseUrl`, `calendarUrl`, `barrierRoutes`, `accentColorHex`).
+- `PermitPdfRendererInterface` (`src/Contracts/Reporting/PermitPdfRendererInterface.php`): Definiert `render(PermitPdfDataDto $data): string` (liefert rohe PDF-Bytes). In `config/services.yaml` auf `App\Reporting\Infrastructure\Pdf\PermitPdfRenderer` gebunden.
+- **`PermitPdfDataBuilder` (`src/Permit/Application/`):** Erzeugt das DTO innerhalb des `Permit`-Slices aus `PermitEntity`, `PermitTemplateCatalog`, `OpeningHoursAndHolidayResolver` und `OpeningHoursDisplayFormatter`, ohne `Reporting` zu kennen.
+- **Isolierter Twig-Namespace `@ReportingPdf` (`config/packages/twig.yaml`):** Zeigt explizit auf `%kernel.project_dir%/src/Reporting/Infrastructure/Pdf` (bewusst **ausserhalb** von `templates/`). Dadurch bleiben Dompdf-Templates (`permit-a4.html.twig`) und das reine CSS-2.1-Stylesheet (`pdf-document.css`) raeumlich und konzeptionell strikt von den strikten CSP-Web-Templates getrennt.
+
 ## Architektur-Grenzen (`deptrac.yaml`)
 
 `deptrac.yaml` erzwingt die Schichtung automatisch in `composer check-fast`, `composer check-all` und `composer verify-phase` (**0 Verstoesse**):

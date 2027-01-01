@@ -79,13 +79,24 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
 
         $headers->set('Content-Security-Policy', implode('; ', $cspDirectives));
         $headers->set('X-Content-Type-Options', 'nosniff');
-        $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $headers->set(
+            'Referrer-Policy',
+            $this->requiresNoReferrer($path) ? 'no-referrer' : 'strict-origin-when-cross-origin',
+        );
         $headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
 
         if ($this->requiresNoStoreCache($path)) {
             $headers->set('Cache-Control', 'no-store, private');
             $headers->set('Pragma', 'no-cache');
         }
+    }
+
+    private function requiresNoReferrer(string $path): bool
+    {
+        return $path === '/verify'
+            || str_starts_with($path, '/verify/')
+            || $path === '/check'
+            || str_starts_with($path, '/check/');
     }
 
     /**
@@ -116,6 +127,11 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
             '/logout',
             '/health',
             '/verify',
+            '/check',
+            '/permits',
+            '/permit',
+            '/checkout',
+            '/success',
             '/forgot-password',
             '/reset-password',
             '/admin',

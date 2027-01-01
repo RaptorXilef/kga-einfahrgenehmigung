@@ -1,6 +1,6 @@
 # 03 - Sicherheit, Authentifizierung und Verschluesselung
 
-Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigung** mit Fokus auf den in Phase 1A, 1B-1, 1B-2, 2A, 2B und 3A umgesetzten Authentifizierungs-, MFA-, WebAuthn-Passkey-, Key-Ring-Verschluesselungs-, Blind-Index-, Key-Rotations-, Audit-Log-, Sitzungs-, RBAC-, Header- und Upload-Schutz.
+Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigung** mit Fokus auf den in Phase 1A, 1B-1, 1B-2, 2A, 2B, 3A und 3B umgesetzten Authentifizierungs-, MFA-, WebAuthn-Passkey-, Key-Ring-Verschluesselungs-, Blind-Index-, Key-Rotations-, Audit-Log-, Anti-Bot-/Anti-Spam-/Anti-Fakemail-, Sitzungs-, RBAC-, Header- und Upload-Schutz.
 
 ## Passwort-Hashing & Legacy-bcrypt-Upgrade
 
@@ -25,6 +25,14 @@ Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigu
 - **Logout:**
   - Ausschliesslich `POST /logout`, CSRF-geschuetzt (`csrf_token_id: logout`), `invalidate_session: true`, Ziel `app_login`.
 - **Access Control (Fail-Closed):**
+  - `^/$` -> `PUBLIC_ACCESS`
+  - `^/embed(/|$)` -> `PUBLIC_ACCESS`
+  - `^/verify(/|$)` -> `PUBLIC_ACCESS`
+  - `^/permit/confirmation$` -> `PUBLIC_ACCESS`
+  - `^/permit/pdf$` -> `PUBLIC_ACCESS`
+  - `^/check$` -> `PUBLIC_ACCESS`
+  - `^/api/permit/` -> `PUBLIC_ACCESS`
+  - `^/api/cron/spam-sync$` -> `PUBLIC_ACCESS` (fail-closed per `X-Cron-Token` im Controller)
   - `^/login$` -> `PUBLIC_ACCESS`
   - `^/login/passkey/` -> `PUBLIC_ACCESS`
   - `^/health$` -> `PUBLIC_ACCESS`
@@ -223,6 +231,42 @@ Alle sicherheits- und verwaltungsrelevanten Ereignisse werden ueber den Cross-Sl
 - **Keine Klartext-Verifikationstokens:** `pending_permit_verifications` speichert ausschliesslich 64-stellige SHA-256-Hashes in `token_hash` (`UNIQUE`) und `short_code_hash` (niemals rohe E-Mail-Tokens oder Kurz-Codes).
 - **HMAC-Blind-Indizes:** `license_plate_blind_index` und `email_blind_index` werden ueber `BlindIndexInterface` mit den Kontexten `PermitBlindIndexContext::LICENSE_PLATE` (`license_plate`) und `PermitBlindIndexContext::EMAIL` (`email`) gebildet. Suchabfragen in `PermitRepository` und `PendingPermitVerificationRepository` nutzen `computeAllForLookup()`, sodass Treffer auch waehrend laufender Key-Rotationen erhalten bleiben.
 
+## Anti-Bot-, Anti-Spam- & Anti-Fakemail-Architektur (Phase 3B)
+
+Alle oeffentlichen Antrags-, Bestaetigungs- und Pruefendpunkte nutzen eine 4-stufige, DSGVO-konforme Abwehr **ohne Drittanbieter-Tracker**:
+
+1. **Ebene 1 - Bot- & Rate-Limit-Abwehr (`PublicPermitController`):**
+   - **Rate-Limiter (`config/packages/rate_limiter.yaml`, `sliding_window`, SHA-256-gehashte IP-Schluessel):**
+     - `permit_submit`: `10 / 15 minutes`
+     - `permit_verify`: `15 / 15 minutes`
+     - `permit_check`: `60 / 5 minutes`
+     - `permit_api`: `60 / 1 minute` (fuer `POST /api/permit/price-preview` und `POST /api/permit/date-info`)
+     - `cron_spam_sync`: `10 / 15 minutes`
+   - **Honeypot (`hp_contact_website`):** Verstecktes Textfeld (`aria-hidden="true"`, `tabindex="-1"`); jede nicht-leere Eingabe wird mit HTTP `422` abgewiesen.
+   - **Signiertes Min-Submit-Time-Token (`BotProtectionPolicy`, `_bot_token`):** HMAC-SHA256-signierter Zeitstempel mit Nonce (`<issuedAt>.<nonce16>.<sig64>`), Mindestdauer `APP_ANTIBOT_MIN_SUBMIT_SECONDS` (Standard `3` Sekunden) und Maximalalter `7200` Sekunden.
+   - **Optionale selbst gehostete Proof-of-Work-Challenge (`ProofOfWorkChallenge`, `assets/ui/pow-solver.ts`):** Bei `APP_ANTIBOT_POW_ENABLED=1` signiert der Server eine SHA-256-Challenge mit `APP_ANTIBOT_POW_DIFFICULTY` (Standard `14` fuehrende Null-Bits, TTL `900` s). Der Browser loest sie lokal per WebCrypto `crypto.subtle.digest('SHA-256', ...)`. **Single-Use-Replay-Schutz:** Bereits eingeloeste Challenges werden via `CacheItemPoolInterface` (`cache.app`, Schluessel `pow_used_<sha256>`, TTL `960` s) gesperrt.
+2. **Ebene 2 - Anti-Fakemail (`EmailDomainPolicy` & `PhpDnsMxChecker`):**
+   - **Wegwerf-Mail-Sperrliste (`disposable_email_domains`):** `DisposableEmailDomainRepository::findByDomains()` prueft exakte und uebergeordnete Domains in einer einzigen `IN`-Query (0 N+1). Explizite Admin-`allow`-Eintraege ueberschreiben `sync`- und `builtin`-Sperrlisten; die 8 `builtin`-Domains greifen auch ohne vorherigen Feed-Sync als Fallback.
+   - **DNS-MX-Pruefung (`PhpDnsMxChecker`, `APP_DNS_MX_CHECK_ENABLED`):** Prueft `DNS_MX`, weist **RFC-7505 Null-MX (`"0 ."`)** explizit ab, nutzt **RFC-5321 A/AAAA-Fallback** wenn kein MX-Record existiert und bleibt bei transienten DNS-Fehlern (`dns_get_record() === false`) **fail-safe** (blockiert keine legitimen Antragsteller). Ergebnisse werden in `CacheItemPoolInterface` (`cache.app`) gecacht (gueltig `21600` s / 6 h, ungueltig `3600` s / 1 h).
+3. **Ebene 3 - Inhalts- & Eingabepruefung (`ContentSpamFilter` & Value Objects):**
+   - `ContentSpamFilter::checkApplicantFields()` weist Steuerzeichen, HTML-/BBCode-Markup, URL-Schemata (`http://`, `https://`, `ftp://`, `mailto:`, `www.`) und nackte Domains in `first_name`, `last_name` und `company` mit HTTP `422` ab.
+   - Strikte Domain-Validierung ueber `EmailAddress`, `PlotNumber`, `LicensePlate`, `VehicleType`, oeffentliche Vorlagen und Pflicht-Einwilligungen (`agree_agb`, `agree_privacy`, `agree_order`) sowie rotationssichere Kennzeichen-Kollisionspruefung (`existsOverlappingActivePermitForPlate()`, HTTP `409`).
+4. **Ebene 4 - Nicht-PII-Audit-Logging:**
+   - Blockierte Anfragen werden ueber `AuditLoggerInterface` **ohne Klartext-PII** protokolliert (`permit.submit.blocked_rate_limit`, `permit.submit.blocked_bot`, `permit.submit.blocked_spam_content`, `permit.submit.blocked_fakemail` mit `layer`, `reason_code`, `template_key` und optional `email_domain`). Erfolgreiche Verifikationen schreiben `permit.created_public`, Sperrlisten-Syncs schreiben `system.spam_domains.synced` und abgelehnte Cron-Aufrufe schreiben `system.cron.unauthorized`.
+
+## Zero-PII-in-URL, Cron-Auth, `/embed`-Isolation & `LegacyCompat` (Phase 3B)
+
+- **Konsequente `POST`-Endpunkte ohne PII in URLs:** Sowohl das Antragsformular (`/`, `/embed`) als auch die Live-Vorschau-APIs (`POST /api/permit/price-preview`, `POST /api/permit/date-info`, CSRF `permit_api` per `X-CSRF-Token` oder `_token`) sowie die manuelle Code-Suche (`POST /check`, CSRF `permit_check`) uebertragen Nutzdaten ausschliesslich im Request-Body.
+- **Tokenfreier `303`-PRG-Redirect auf `/verify`:** `GET /verify?token=...` und `POST /verify` pruefen Token bzw. `E-Mail + 6-stelligen Code` (30 min gueltig, SHA-256-gehasht in `pending_permit_verifications`), legen die `PermitEntity` an, setzen `kga_confirmed_permit_code` in der Session und leiten sofort per HTTP `303 See Other` auf die saubere URL `/permit/confirmation` weiter.
+- **Sessiongebundener PDF-Download (`/permit/pdf`):** Ohne passenden Session-Schluessel `kga_confirmed_permit_code` antwortet der Endpunkt fail-closed mit HTTP `403`. Gueltige Downloads setzen `X-Content-Type-Options: nosniff`, `Cache-Control: no-store, private` und `Content-Disposition: attachment`.
+- **Strikte `Referrer-Policy` & `Cache-Control` (`SecurityHeadersSubscriber`):** `/verify` und `/check` (inkl. Unterpfaden) senden zusaetzlich `Referrer-Policy: no-referrer`; die `no-store`-Praefixliste umfasst seit Phase 3B auch `/check`, `/permits`, `/permit`, `/checkout` und `/success`.
+- **Fail-Closed Cron-Endpunkt (`POST /api/cron/spam-sync`, `SpamSyncCronController`):**
+  - Verlangt `APP_CRON_TOKEN` mit mindestens `16` Zeichen (leer oder zu kurz -> HTTP `403 cron_not_configured`).
+  - Akzeptiert das Geheimnis ausschliesslich im HTTP-Header `X-Cron-Token` (`hash_equals()`). Requests mit Query-Parametern werden pauschal mit HTTP `403` abgelehnt und auditiert (`system.cron.unauthorized`).
+  - `DisposableDomainSyncService` erzwingt `https://`-Feed-URLs, `5 MiB` Groessenlimit, `5 s` Timeout und bewahrt `manual`- sowie `builtin`-Eintraege.
+- **Fail-Closed `/embed`-Framing:** `SecurityHeadersSubscriber` erlaubt `frame-ancestors 'self' <https-origins>` nur auf `/embed` (und `/embed/*`) und nur fuer syntaktisch gueltige `https://`-Origins aus `APP_EMBED_FRAME_ANCESTORS`. Ist die Variable leer, wird fail-closed `frame-ancestors 'none'` und `X-Frame-Options: DENY` gesetzt.
+- **Entfernbare `LegacyCompat`-Funktion (`LegacyBoardHmacVerifier`):** Historische Vorstands-HMAC-Links (`GET /check?code=...&token=...`) sind standardmaessig deaktiviert (`APP_LEGACY_COMPAT_BOARD_HMAC_ENABLED=0`, leeres `APP_LEGACY_COMPAT_HMAC_SECRET`). Nur bei expliziter Aktivierung gewaehrt ein zeitkonstant verifizierter 64-Hex-HMAC-SHA256 Einblick in `PermitStaffCheckDetails` (im UI als `Legacy-Vorstandslink` markiert).
+
 ## Keine Nutzerdaten (PII) in URLs / Query-Parametern
 
 Verbindliche Sicherheits- und Datenschutz-Invariante fuer alle bestehenden und kommenden oeffentlichen sowie internen Routen (insbesondere Phasen `3B`, `3C`, `4`, `5`, `6`):
@@ -251,10 +295,10 @@ Verbindliche Sicherheits- und Datenschutz-Invariante fuer alle bestehenden und k
 - **Framing:** `X-Frame-Options: DENY` (ausser wenn `/embed` eine gueltige `frame-ancestors`-Allowlist nutzt).
 - **Weitere Header:**
   - `X-Content-Type-Options: nosniff`
-  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `Referrer-Policy: strict-origin-when-cross-origin` (auf `/verify`, `/verify/*`, `/check` und `/check/*`: **`no-referrer`**)
   - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`
 - **`Cache-Control: no-store, private` + `Pragma: no-cache`** fuer sensible Praefixe:
-  - `/login`, `/logout`, `/health`, `/verify`, `/forgot-password`, `/reset-password`, `/admin`, `/account`, **`/api`**, `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, **`/system`**.
+  - `/login`, `/logout`, `/health`, `/verify`, `/check`, `/permits`, `/permit`, `/checkout`, `/success`, `/forgot-password`, `/reset-password`, `/admin`, `/account`, **`/api`**, `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, **`/system`**.
 
 ## Sichere Raster-Avatar-Verarbeitung (`AvatarStorageService` & `AvatarController`)
 
@@ -274,5 +318,4 @@ Sicherheitspruefungen in `AvatarStorageService::store()`:
 
 ## Ausblick (Folgephasen)
 
-- **Folgephasen (Anti-Bot / Anti-Spam):** Gestaffelter DSGVO-konformer Anti-Bot-/Anti-Spam-/Anti-Fakemail-Layer fuer oeffentliche Formulare.
-- **Folgephasen (Audit-Erweiterungen):** Zukuenftige Fach-Slices (`Permit`, `Voucher`, `Finance`, `Reporting`) nutzen denselben `AuditLoggerInterface`-Port ohne weitere Infrastruktur-Aenderungen.
+- **Folgephasen (Audit-Erweiterungen):** Zukuenftige Fach-Slices (`Voucher`, `Finance`, `Reporting`) nutzen denselben `AuditLoggerInterface`-Port ohne weitere Infrastruktur-Aenderungen.

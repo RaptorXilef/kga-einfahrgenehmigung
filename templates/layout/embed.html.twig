@@ -1,0 +1,10 @@
+{% extends 'base.html.twig' %}
+
+{% block body_class %}has-embed-shell{% endblock %}
+
+{% block shell %}
+  <main id="main-content" class="embed-shell">
+    {{ include('_partials/_flashes.html.twig', {flashes: app.flashes}, with_context: false) }}
+    {% block content %}{% endblock %}
+  </main>
+{% endblock %}

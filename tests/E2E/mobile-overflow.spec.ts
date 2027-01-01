@@ -7,7 +7,7 @@ import {
   submitPasswordLogin,
 } from './helpers.ts';
 
-const PUBLIC_ROUTES: readonly string[] = ['/login'];
+const PUBLIC_ROUTES: readonly string[] = ['/', '/check', '/login'];
 const AUTHENTICATED_ROUTES: readonly string[] = [
   '/dashboard',
   '/profile',

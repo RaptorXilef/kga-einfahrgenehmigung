@@ -57,6 +57,38 @@ final class PendingPermitVerificationRepository extends ServiceEntityRepository
         return $entity;
     }
 
+    /**
+     * @param list<string> $emailBlindIndexes
+     */
+    public function findValidPendingByShortCodeAndEmailBlindIndexes(
+        string $shortCodeHash,
+        array $emailBlindIndexes,
+        \DateTimeImmutable $now,
+    ): ?PendingPermitVerificationEntity {
+        if ($emailBlindIndexes === []) {
+            return null;
+        }
+
+        $utcNow = $now->setTimezone(new \DateTimeZone('UTC'));
+
+        /** @var PendingPermitVerificationEntity|null $entity */
+        $entity = $this->createQueryBuilder('v')
+            ->where('v.shortCodeHash = :shortCodeHash')
+            ->andWhere('v.emailBlindIndex IN (:emailBlindIndexes)')
+            ->andWhere('v.stage = :stage')
+            ->andWhere('v.expiresAt > :now')
+            ->setParameter('shortCodeHash', $shortCodeHash)
+            ->setParameter('emailBlindIndexes', $emailBlindIndexes)
+            ->setParameter('stage', PendingPermitVerificationEntity::STAGE_PENDING)
+            ->setParameter('now', $utcNow)
+            ->orderBy('v.createdAt', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $entity;
+    }
+
     public function deleteExpiredBefore(\DateTimeImmutable $cutoff): int
     {
         $utcCutoff = $cutoff->setTimezone(new \DateTimeZone('UTC'));

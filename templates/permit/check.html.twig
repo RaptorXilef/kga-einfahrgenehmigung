@@ -1,0 +1,185 @@
+{% extends 'layout/public.html.twig' %}
+
+{% block title %}Einfahrgenehmigung pruefen - {{ association_name }}{% endblock %}
+
+{% block content %}
+  <section class="public-narrow-shell stack-form" aria-labelledby="check-heading">
+    <div class="card stack-form">
+      <header class="stack-compact">
+        <h1 id="check-heading" class="page-title">Einfahrgenehmigung pruefen</h1>
+        <p class="card-text">
+          Scannen Sie den QR-Code auf dem Dokument oder geben Sie den Genehmigungscode direkt ein.
+        </p>
+      </header>
+
+      <form action="{{ path('app_permit_check_submit') }}" method="post" class="filter-bar" novalidate>
+        <input type="hidden" name="_token" value="{{ csrf_token('permit_check') }}">
+        <div class="form-field filter-field-grow">
+          <label for="check-code-input" class="form-label">Genehmigungscode</label>
+          <input
+            id="check-code-input"
+            name="code"
+            type="text"
+            value="{{ queried_code }}"
+            class="form-input tabular-nums"
+            placeholder="z. B. ZM-ABCD2345"
+            maxlength="50"
+            required
+          >
+        </div>
+        <div class="filter-actions">
+          <button type="submit" class="btn btn-primary">Pruefen</button>
+        </div>
+      </form>
+    </div>
+
+    {% if rate_limited %}
+      <div class="flash-banner flash-danger" role="alert">
+        <p class="flash-text">Zu viele Pruefanfragen in kurzer Zeit. Bitte warten Sie einige Minuten.</p>
+      </div>
+    {% elseif has_query and result is not null %}
+      {% set status_value = result.status.value %}
+      {% set status_banner_class = status_value == 'valid'
+        ? 'flash-success'
+        : (status_value in ['rest_time', 'unpaid', 'future'] ? 'flash-warning' : 'flash-danger') %}
+      {% set status_badge_class = status_value == 'valid'
+        ? 'badge-success'
+        : (status_value in ['rest_time', 'unpaid', 'future'] ? 'badge-warning' : 'badge-danger') %}
+
+      <div class="card stack-form" aria-live="polite">
+        <div class="card-title-row">
+          <h2 class="card-title">Pruefergebnis</h2>
+          <span class="badge {{ status_badge_class }}">{{ result.status.label }}</span>
+        </div>
+
+        <div class="flash-banner {{ status_banner_class }}" role="status">
+          <p class="flash-text">
+            {% if status_value == 'valid' %}
+              Die Einfahrgenehmigung ist aktuell gueltig. Die Einfahrt ist jetzt erlaubt.
+            {% elseif status_value == 'rest_time' %}
+              Die Genehmigung ist gueltig, jedoch ist derzeit keine Einfahrt erlaubt
+              ({% if result.isHoliday %}Feiertag: {{ result.holidayName }}{% elseif result.isQuietHours %}Mittagsruhe{% else %}ausserhalb der Einfahrzeiten{% endif %}).
+              {% if result.nextAvailableSlot is not null and not result.expiresBeforeNextSlot %}
+                Naechste moegliche Einfahrt: {{ result.nextAvailableSlot|date('d.m.Y H:i') }} Uhr.
+              {% else %}
+                Die Gueltigkeit endet vor dem naechsten zulaessigen Einfahrtszeitfenster.
+              {% endif %}
+            {% elseif status_value == 'suspended' %}
+              Diese Genehmigung wurde gesperrt und berechtigt nicht zur Einfahrt.
+            {% elseif status_value == 'cancelled' %}
+              Diese Genehmigung wurde storniert und ist ungueltig.
+            {% elseif status_value == 'unpaid' %}
+              Die Genehmigung ist angelegt, aber noch nicht bezahlt. Eine Einfahrt ist erst nach Zahlungseingang erlaubt.
+            {% elseif status_value == 'future' %}
+              Die Genehmigung ist noch nicht gueltig.
+            {% elseif status_value == 'expired' %}
+              Die Gueltigkeitsdauer dieser Genehmigung ist abgelaufen.
+            {% else %}
+              Zu dem angegebenen Genehmigungscode wurde keine Genehmigung gefunden.
+            {% endif %}
+          </p>
+        </div>
+
+        {% if result.code is not null %}
+          <dl class="meta-list">
+            <div class="meta-row">
+              <dt>Genehmigungscode</dt>
+              <dd class="tabular-nums">{{ result.code.value }}</dd>
+            </div>
+            {% if template_label is not null %}
+              <div class="meta-row">
+                <dt>Genehmigungsart</dt>
+                <dd>{{ template_label }}</dd>
+              </div>
+            {% endif %}
+            {% if result.vehicleType is not null %}
+              <div class="meta-row">
+                <dt>Fahrzeugtyp</dt>
+                <dd>{{ result.vehicleType.label }}</dd>
+              </div>
+            {% endif %}
+            {% if result.validFrom is not null and result.validUntil is not null %}
+              <div class="meta-row">
+                <dt>Gueltigkeitszeitraum</dt>
+                <dd class="tabular-nums">{{ result.validFrom|date('d.m.Y') }} - {{ result.validUntil|date('d.m.Y') }}</dd>
+              </div>
+            {% endif %}
+            {% if result.plotNumber is not null %}
+              <div class="meta-row">
+                <dt>Parzelle</dt>
+                <dd>{{ result.plotNumber }}</dd>
+              </div>
+            {% endif %}
+            <div class="meta-row">
+              <dt>Kennzeichen</dt>
+              <dd>{{ result.licensePlateDisplay is not null ? result.licensePlateDisplay : 'Ohne festes Kennzeichen' }}</dd>
+            </div>
+          </dl>
+
+          {% if opening_hours is not empty %}
+            <div class="preview-section">
+              <h3 class="preview-section-title">Einfahr- und Ruhezeiten</h3>
+              <ul class="info-list">
+                {% for line in opening_hours %}
+                  <li>{{ line }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+          {% endif %}
+
+          {% if holidays is not empty %}
+            <div class="preview-section">
+              <h3 class="preview-section-title">Feiertage im Zeitraum</h3>
+              <ul class="info-list">
+                {% for holiday in holidays %}
+                  <li>{{ holiday }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+          {% endif %}
+        {% endif %}
+
+        {% if result.hasStaffDetails and result.staffDetails is not null %}
+          <div class="staff-check-box">
+            <div class="card-title-row">
+              <h3 class="preview-section-title">Interne Pruefdetails (Vorstand / Pruefer)</h3>
+              <span class="badge badge-info">
+                {{ staff_view_source == 'legacy_hmac' ? 'Legacy-Vorstandslink' : 'Angemeldet' }}
+              </span>
+            </div>
+            <dl class="meta-list">
+              <div class="meta-row">
+                <dt>Status / Zahlung</dt>
+                <dd>{{ result.staffDetails.lifecycleState.label }} / {{ result.staffDetails.paymentStatus.label }}</dd>
+              </div>
+              {% if result.staffDetails.applicantFullName is not null %}
+                <div class="meta-row">
+                  <dt>Inhaber</dt>
+                  <dd>{{ result.staffDetails.applicantFullName }}</dd>
+                </div>
+              {% endif %}
+              {% if result.staffDetails.company is not null %}
+                <div class="meta-row">
+                  <dt>Firma</dt>
+                  <dd>{{ result.staffDetails.company }}</dd>
+                </div>
+              {% endif %}
+              {% if result.staffDetails.suspensionReason is not null %}
+                <div class="meta-row">
+                  <dt>Sperrgrund</dt>
+                  <dd>{{ result.staffDetails.suspensionReason }}</dd>
+                </div>
+              {% endif %}
+              {% if result.staffDetails.internalComment is not null %}
+                <div class="meta-row">
+                  <dt>Interner Hinweis</dt>
+                  <dd>{{ result.staffDetails.internalComment }}</dd>
+                </div>
+              {% endif %}
+            </dl>
+          </div>
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}

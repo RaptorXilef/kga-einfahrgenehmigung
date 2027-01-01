@@ -173,7 +173,19 @@ Eingabe ist ein unveraenderliches `PermitCheckSnapshot`-DTO (oder `null` fuer `N
 - **`PermitCodeGenerator`:** Erzeugt zufaellige Codes mit `random_int()` aus dem eindeutigen 32-Zeichen-Alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (ohne verwechselbare Zeichen `0`, `O`, `1`, `I`), Standardlaenge `RANDOM_LENGTH = 8`. Optionales alphanumerisches Praefix (`1..10` Zeichen) oder Legacy-Langformat (`useLongCode = true`: `<PREFIX>-<PLOT4>-<PLATE_OR_TYPE>-<RAND8>`, Standard-Praefix `ZM`).
 - **`PermitBlindIndexContext`:** Zentrale Kontext-Konstanten fuer `BlindIndexInterface`: `LICENSE_PLATE = 'license_plate'` und `EMAIL = 'email'`.
 
-## Vereinheitlichtes Clean-Room-Datenmodell (`permits` & `pending_permit_verifications`)
+### Anti-Bot-, Anti-Spam-, Anti-Fakemail- & `LegacyCompat`-Policies (Phase 3B)
+
+Alle fuenf Policies liegen rein frameworkfrei in `src/Permit/Domain/` (`0` Symfony-/Doctrine-Abhaengigkeiten):
+
+| Klasse                    | Datei                                           | Aufgabe & Kerninvarianten                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BotProtectionPolicy`     | `src/Permit/Domain/BotProtectionPolicy.php`     | Honeypot-Auswertung (`isHoneypotTriggered()`) sowie Ausgabe und Verifikation signierter HMAC-SHA256-Zeitstempel-Tokens (`<issuedAt>.<nonce16>.<sig64>`, `issueFormToken()`, `verifyFormToken()`). Erzwingt `minSubmitSeconds` (Default `3`) und `DEFAULT_MAX_AGE_SECONDS = 7200` gegen zu schnelles oder abgelaufenes Absenden; liefert `null` oder nicht-PII Reason-Codes (`missing_bot_token`, `malformed_bot_token`, `invalid_bot_token`, `expired_bot_token`, `min_submit_time`). |
+| `ProofOfWorkChallenge`    | `src/Permit/Domain/ProofOfWorkChallenge.php`    | Selbst gehostete SHA-256 Proof-of-Work-Challenge (`MIN_DIFFICULTY = 1`, `MAX_DIFFICULTY = 24`, `DEFAULT_TTL_SECONDS = 900`). Signiert `salt\|expiresAt\|difficulty` via HMAC-SHA256 (`kga-pow:`), prueft Signatur zeitkonstant, Ablauf, Mindest-Difficulty und fuehrende Null-Bits (`countLeadingZeroBits()`), erzeugt den Replay-Schluessel (`replayKey()`) und bietet einen deterministischen `solve()`-Helfer fuer Tests.                                                          |
+| `ContentSpamFilter`       | `src/Permit/Domain/ContentSpamFilter.php`       | Prueft Freitext-Antragsfelder (`checkField()`, `checkApplicantFields()` fuer `firstName`, `lastName`, `company`) auf Steuerzeichen (`spam_control_chars`), HTML-/BBCode-Markup (`spam_markup`), URL-Schemata (`spam_url`) und nackte Domains (`spam_bare_domain`).                                                                                                                                                                                                                    |
+| `EmailDomainPolicy`       | `src/Permit/Domain/EmailDomainPolicy.php`       | Normalisiert Domains (`normalizeDomain()`), erzeugt Subdomain-Kandidaten bis zur 2-Label-Basisdomain (`candidateDomains()`, z. B. `a.sub.mailinator.com` -> `a.sub.mailinator.com`, `sub.mailinator.com`, `mailinator.com`) und wertet Sperrregeln (`isBlocked()`) mit strikter Prioritaet aus: explizites `allow` schlaegt `sync`- und `builtin`-Blocklisten (`BUILTIN_BLOCKED_DOMAINS`, 8 Fallback-Domains).                                                                        |
+| `LegacyBoardHmacVerifier` | `src/Permit/Domain/LegacyBoardHmacVerifier.php` | Isolierter, rueckbaubarer `LegacyCompat`-Pruefer fuer historische Vorstands-HMAC-Links (`GET /check?code=...&token=...`). Aktiv nur wenn `enabled === true && secret !== ''` (`isEnabled()`), prueft 64-stelligen Hex-HMAC-SHA256 zeitkonstant via `hash_equals()`.                                                                                                                                                                                                                   |
+
+## Vereinheitlichtes Clean-Room-Datenmodell (`permits`, `pending_permit_verifications` & `disposable_email_domains`)
 
 Phase 3A legt die beiden Kern-Tabellen des Permit-Slices an (`Version20270103000100`, MariaDB 10.4+ & SQLite parity):
 
@@ -197,7 +209,16 @@ Staging-Tabelle fuer Double-Opt-In-Pruefungen vor Anlage einer endgueltigen `Per
 - **Status & Kollisionspruefung:** `stage` (`pending` / `verified`), `plot_number` (`VARCHAR(20)`), `valid_from` (`DATE`), `valid_until` (`DATE`), `license_plate_blind_index` (`VARCHAR(64) NULL`), `email_blind_index` (`VARCHAR(64)`).
 - **Verschluesselte Nutzlast:** `payload_encrypted` (`#[EncryptedField]`, `LONGTEXT`/`CLOB NOT NULL`).
 - **Lebenszyklus (UTC):** `expires_at`, `verified_at` (`NULL` bis Verifikation), `created_at`. `markVerified()` setzt `stage = 'verified'`, `verified_at` und aktualisiert `expires_at`.
-- **Repository (`PendingPermitVerificationRepository`):** `findValidByTokenHash()`, `findValidByShortCodeHash()`, `deleteExpiredBefore()` und `countRecentByEmailBlindIndexes()`.
+- **Repository (`PendingPermitVerificationRepository`):** `findValidByTokenHash()`, `findValidByShortCodeHash()`, `findValidPendingByShortCodeAndEmailBlindIndexes()` (Phase 3B, rotationssicher via `emailBlindIndexes`), `deleteExpiredBefore()` und `countRecentByEmailBlindIndexes()`.
+
+### `disposable_email_domains` (`DisposableEmailDomainEntity`, Phase 3B)
+
+Tabelle fuer die kombinierte Wegwerf-E-Mail-Sperr- und Ausnahmeliste (`Version20270104000100`, MariaDB 10.4+ & SQLite parity):
+
+- **Spalten:** `id` (`VARCHAR(36)` PK), `domain` (`VARCHAR(191)` `UNIQUE INDEX uniq_ded_domain`, kleingeschrieben/getrimmt), `list_type` (`block` | `allow`, `INDEX idx_ded_list_type`), `source` (`sync` | `manual` | `builtin`, `INDEX idx_ded_source`), `updated_at` (`DATETIME`, UTC).
+- **Seed-Daten:** 8 `builtin`-Sperreintraege (`mailinator.com`, `10minutemail.com`, `tempmail.com`, `trashmail.com`, `yopmail.com`, `guerrillamail.com`, `sharklasers.com`, `throwawaymail.com`) werden idempotent angelegt (`INSERT IGNORE` / `INSERT OR IGNORE`).
+- **Sync-Semantik (`DisposableDomainSyncService`):** Manuelle Eintraege (`source = 'manual'`, z. B. Admin-`allow`-Overrides) und `builtin`-Zeilen werden bei einem Feed-Sync niemals ueberschrieben oder geloescht; nur veraltete `sync`-Eintraege werden bereinigt.
+- **Repository (`DisposableEmailDomainRepository`):** `findByDomains()` (eine einzelne indizierte `IN`-Abfrage fuer exakte + uebergeordnete Kandidaten-Domains ohne N+1), `findAllIndexedByDomain()` und `save()`.
 
 ## Weiterfuehrende Dokumente
 

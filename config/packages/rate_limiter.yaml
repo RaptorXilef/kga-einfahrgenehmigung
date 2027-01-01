@@ -16,3 +16,23 @@ framework:
             policy: sliding_window
             limit: 10
             interval: '5 minutes'
+        permit_submit:
+            policy: sliding_window
+            limit: 10
+            interval: '15 minutes'
+        permit_verify:
+            policy: sliding_window
+            limit: 15
+            interval: '15 minutes'
+        permit_check:
+            policy: sliding_window
+            limit: 60
+            interval: '5 minutes'
+        permit_api:
+            policy: sliding_window
+            limit: 60
+            interval: '1 minute'
+        cron_spam_sync:
+            policy: sliding_window
+            limit: 10
+            interval: '15 minutes'

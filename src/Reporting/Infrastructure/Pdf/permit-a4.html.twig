@@ -1,0 +1,146 @@
+<div class="pdf-page">
+  <div class="pdf-accent-bar{% if data.isPermanent %} pdf-accent-bar-permanent{% endif %}"></div>
+
+  <table class="pdf-header-table">
+    <tr>
+      {% if logo_data_uri is not null %}
+        <td class="pdf-header-logo-cell">
+          <img src="{{ logo_data_uri }}" alt="Vereinslogo" class="pdf-logo">
+        </td>
+      {% endif %}
+      <td class="pdf-header-title-cell">
+        <p class="pdf-association">{{ data.associationName }}</p>
+        <h1 class="pdf-title">Einfahrgenehmigung</h1>
+        <p class="pdf-subtitle">{{ data.templateLabel }} - {{ data.vehicleTypeLabel }}</p>
+      </td>
+      <td class="pdf-header-qr-cell">
+        <img src="{{ qr_data_uri }}" alt="QR-Code zur Pruefung" class="pdf-qr-image">
+        <div class="pdf-qr-caption">Code: {{ data.permitCode }}</div>
+      </td>
+    </tr>
+  </table>
+
+  {% if data.isPermanent %}
+    <div class="pdf-quarters-bar">
+      {% for quarter in [1, 2, 3, 4] %}
+        <span class="pdf-quarter-pill{% if quarter in data.quarters %} pdf-quarter-pill-active{% endif %}">
+          Q{{ quarter }}
+        </span>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <table class="pdf-highlight-table">
+    <tr>
+      <td class="pdf-highlight-box">
+        <p class="pdf-highlight-label">Kennzeichen</p>
+        <p class="pdf-highlight-value">{{ data.licensePlateDisplay }}</p>
+        <p class="pdf-highlight-sub">{{ data.vehicleTypeLabel }}</p>
+      </td>
+      <td class="pdf-highlight-box">
+        <p class="pdf-highlight-label">Parzelle</p>
+        <p class="pdf-highlight-value">{{ data.plotNumberDisplay }}</p>
+        <p class="pdf-highlight-sub">Zweck: {{ data.purpose }}</p>
+      </td>
+      <td class="pdf-highlight-box">
+        <p class="pdf-highlight-label">Gueltigkeitszeitraum</p>
+        <p class="pdf-highlight-value">{{ data.validFrom }}</p>
+        <p class="pdf-highlight-sub">bis einschl. {{ data.validUntil }}</p>
+      </td>
+    </tr>
+  </table>
+
+  <h2 class="pdf-section-title">Genehmigungsdaten</h2>
+  <table class="pdf-data-table">
+    <tr>
+      <th>Genehmigungscode</th>
+      <td><span class="pdf-code-mono">{{ data.permitCode }}</span></td>
+    </tr>
+    <tr>
+      <th>Antragsteller / Inhaber</th>
+      <td>
+        {% if data.isAnonymized %}
+          Anonymisiert (DSGVO)
+        {% else %}
+          {{ data.applicantName }}
+        {% endif %}
+      </td>
+    </tr>
+    {% if data.company is not null and data.company != '' and not data.isAnonymized %}
+      <tr>
+        <th>Firma / Dienstleister</th>
+        <td>{{ data.company }}</td>
+      </tr>
+    {% endif %}
+    <tr>
+      <th>Gebuehr / Zahlungsstatus</th>
+      <td>{{ data.priceFormatted }} ({{ data.paymentStatusLabel }})</td>
+    </tr>
+    <tr>
+      <th>Pruef-URL</th>
+      <td>{{ data.checkUrl }}</td>
+    </tr>
+  </table>
+
+  <div class="pdf-box">
+    <p class="pdf-box-title">Einfahrzeiten und Ruhezeiten</p>
+    <ul class="pdf-list">
+      {% for line in data.openingHoursSummary %}
+        <li>{{ line }}</li>
+      {% else %}
+        <li>Es gelten die allgemeinen Einfahr- und Ruhezeiten der Anlage.</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  {% if data.holidays is not empty %}
+    <div class="pdf-box pdf-box-warning">
+      <p class="pdf-box-title">Hinweis zu Feiertagen im Zeitraum (keine Einfahrt erlaubt)</p>
+      <ul class="pdf-list">
+        {% for holiday in data.holidays %}
+          <li>{{ holiday }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <div class="pdf-box">
+    <p class="pdf-box-title">Wichtige Bedingungen und Auflagen</p>
+    <ul class="pdf-list">
+      <li>Diese Genehmigung ist waehrend der gesamten Einfahrt gut sichtbar hinter der Windschutzscheibe auszulegen.</li>
+      <li>Auf allen Wegen der Anlage gilt Schrittgeschwindigkeit (max. 5 km/h); Fussgaenger haben Vorrang.</li>
+      <li>Parken und Abstellen auf Gemeinschaftswegen ist untersagt; das Fahrzeug darf nur zum Be- und Entladen halten.</li>
+      {% if data.isPermanent %}
+        <li>Bei Dauereinfahrgenehmigungen ist das Fahrzeug nach dem Entladen zuegig auf der eigenen Parzelle oder ausserhalb der Anlage abzustellen.</li>
+      {% endif %}
+      <li>Die digitale Pruefung ueber den QR-Code ist fuer die Guenstigkeit und den aktuellen Sperr-/Zahlungsstatus massgeblich.</li>
+    </ul>
+  </div>
+
+  {% if data.barrierRoutes is not empty %}
+    <div class="pdf-box">
+      <p class="pdf-box-title">Schrankenzufahrten</p>
+      <ul class="pdf-list">
+        {% for route in data.barrierRoutes %}
+          <li>{{ route }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  {% if data.calendarUrl != '' %}
+    <div class="pdf-box">
+      <p class="pdf-box-title">Schluesselausgabe / Terminbuchung</p>
+      <p>{{ data.calendarUrl }}</p>
+    </div>
+  {% endif %}
+
+  <div class="pdf-footer">
+    <table class="pdf-footer-table">
+      <tr>
+        <td>Ausgestellt am {{ data.issuedAt }} - {{ data.associationName }}</td>
+        <td class="pdf-footer-right">{{ data.baseUrl }}</td>
+      </tr>
+    </table>
+  </div>
+</div>

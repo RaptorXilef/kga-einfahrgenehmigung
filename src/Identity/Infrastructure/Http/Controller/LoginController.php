@@ -17,21 +17,6 @@ use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
 
 final class LoginController extends AbstractController
 {
-    #[Route('/', name: 'app_home', methods: ['GET'])]
-    public function home(Request $request, SessionIntegritySubscriber $sessionIntegrity): Response
-    {
-        $user = $this->getUser();
-        if ($user instanceof SecurityUser) {
-            if ($sessionIntegrity->isMfaPending($request, $user)) {
-                return $this->redirectToRoute('app_login_2fa');
-            }
-
-            return $this->redirectToRoute('app_dashboard');
-        }
-
-        return $this->redirectToRoute('app_login');
-    }
-
     #[Route('/login', name: 'app_login', methods: ['GET', 'POST'])]
     public function login(
         Request $request,

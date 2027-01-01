@@ -1,0 +1,366 @@
+{% extends is_embed ? 'layout/embed.html.twig' : 'layout/public.html.twig' %}
+
+{% block title %}Einfahrgenehmigung beantragen - {{ association_name }}{% endblock %}
+
+{% block content %}
+  <section class="public-page-header" aria-labelledby="apply-heading">
+    <h1 id="apply-heading" class="page-title">Einfahrgenehmigung beantragen</h1>
+    <p class="page-subtitle">
+      Beantragen Sie schnell und unkompliziert eine Einfahrgenehmigung fuer Ihre Parzelle.
+      Nach dem Absenden erhalten Sie eine E-Mail zur Bestaetigung.
+    </p>
+  </section>
+
+  {% if errors is not empty %}
+    <div class="flash-banner flash-danger" role="alert">
+      <div class="stack-compact">
+        <p class="flash-text"><strong>Bitte pruefen Sie Ihre Angaben:</strong></p>
+        <ul class="error-list">
+          {% for error in errors %}
+            <li>{{ error }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="permit-apply-layout">
+    <form
+      action="{{ form_action }}"
+      method="post"
+      class="card permit-apply-card stack-form"
+      data-permit-apply-form
+      data-price-preview-url="{{ path('app_api_permit_price_preview') }}"
+      data-api-csrf="{{ csrf_token('permit_api') }}"
+      {% if pow_enabled and pow_challenge is not null %}
+        data-pow-enabled="true"
+        data-pow-salt="{{ pow_challenge.salt }}"
+        data-pow-difficulty="{{ pow_challenge.difficulty }}"
+      {% endif %}
+      novalidate
+    >
+      <input type="hidden" name="_token" value="{{ csrf_token('permit_apply') }}">
+      <input type="hidden" name="_bot_token" value="{{ bot_token }}">
+
+      {% if pow_enabled and pow_challenge is not null %}
+        <input type="hidden" name="_pow_challenge" value="{{ pow_challenge.challenge }}" data-pow-challenge-input>
+        <input type="hidden" name="_pow_nonce" value="" data-pow-nonce-input>
+      {% endif %}
+
+      <div class="hp-field" aria-hidden="true">
+        <label for="hp-contact-website">Website</label>
+        <input
+          id="hp-contact-website"
+          name="hp_contact_website"
+          type="text"
+          value=""
+          tabindex="-1"
+          autocomplete="off"
+        >
+      </div>
+
+      <fieldset class="form-section">
+        <legend class="form-section-title">1. Vorlage, Fahrzeug und Zeitraum</legend>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="permit-template" class="form-label">Genehmigungsart</label>
+            <select
+              id="permit-template"
+              name="template_key"
+              class="form-input"
+              data-template-select
+              required
+            >
+              {% for template in templates %}
+                <option
+                  value="{{ template.key }}"
+                  data-is-custom="{{ template.isCustomDuration ? 'true' : 'false' }}"
+                  {% if form_data.template_key == template.key %}selected{% endif %}
+                >
+                  {{ template.label }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="permit-vehicle-type" class="form-label">Fahrzeugtyp</label>
+            <select
+              id="permit-vehicle-type"
+              name="vehicle_type"
+              class="form-input"
+              data-vehicle-type-select
+              required
+            >
+              {% for vehicle in vehicle_types %}
+                <option
+                  value="{{ vehicle.value }}"
+                  data-shows-company="{{ vehicle.showsCompany ? 'true' : 'false' }}"
+                  data-requires-plate="{{ vehicle.requiresLicensePlate ? 'true' : 'false' }}"
+                  {% if form_data.vehicle_type == vehicle.value %}selected{% endif %}
+                >
+                  {{ vehicle.label }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="permit-valid-from" class="form-label">Gueltig ab</label>
+            <input
+              id="permit-valid-from"
+              name="valid_from"
+              type="date"
+              min="{{ today_iso }}"
+              value="{{ form_data.valid_from }}"
+              class="form-input tabular-nums"
+              data-valid-from-input
+              required
+            >
+          </div>
+
+          <div
+            class="form-field"
+            data-custom-end-field
+            {% if not preview.is_custom_duration %}hidden{% endif %}
+          >
+            <label for="permit-valid-until" class="form-label">Gueltig bis (einschl.)</label>
+            <input
+              id="permit-valid-until"
+              name="valid_until"
+              type="date"
+              min="{{ today_iso }}"
+              value="{{ form_data.valid_until }}"
+              class="form-input tabular-nums"
+              data-valid-until-input
+              {% if not preview.is_custom_duration %}disabled{% endif %}
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="permit-purpose" class="form-label">Einfahrtzweck</label>
+            <select id="permit-purpose" name="purpose" class="form-input" required>
+              {% for key, label in purposes %}
+                <option value="{{ key }}" {% if form_data.purpose == key %}selected{% endif %}>
+                  {{ label }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="form-section">
+        <legend class="form-section-title">2. Fahrzeug- und Parzellendaten</legend>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="permit-plot-number" class="form-label">Parzellennummer</label>
+            <input
+              id="permit-plot-number"
+              name="plot_number"
+              type="text"
+              value="{{ form_data.plot_number }}"
+              class="form-input"
+              placeholder="z. B. 42 oder 42a"
+              maxlength="16"
+              aria-describedby="permit-plot-hint"
+              required
+            >
+            <p id="permit-plot-hint" class="form-hint">Gueltige Nummern bis Parzelle {{ max_plot_number }}.</p>
+          </div>
+
+          <div class="form-field">
+            <label for="permit-license-plate" class="form-label">
+              Kfz-Kennzeichen
+              <span class="form-label-note" data-plate-requirement-label>
+                {{ preview.requires_license_plate ? '(Pflichtfeld)' : '(Optional)' }}
+              </span>
+            </label>
+            <input
+              id="permit-license-plate"
+              name="license_plate"
+              type="text"
+              value="{{ form_data.license_plate }}"
+              class="form-input"
+              placeholder="z. B. B-AB 1234"
+              maxlength="20"
+              aria-describedby="permit-plate-hint"
+              data-license-plate-input
+              {% if preview.requires_license_plate %}required{% endif %}
+            >
+            <p id="permit-plate-hint" class="form-hint" data-plate-hint>
+              {% if preview.requires_license_plate %}
+                Fuer Privat-PKW erforderlich.
+              {% else %}
+                Optional fuer Lieferanten, Firmenfahrzeuge oder Car-Sharing.
+              {% endif %}
+            </p>
+          </div>
+        </div>
+
+        <div
+          class="form-field"
+          data-company-field
+          {% if not preview.shows_company %}hidden{% endif %}
+        >
+          <label for="permit-company" class="form-label">Firma / Lieferant / Anbieter (optional)</label>
+          <input
+            id="permit-company"
+            name="company"
+            type="text"
+            value="{{ form_data.company }}"
+            class="form-input"
+            maxlength="120"
+            placeholder="z. B. Baustoffhandel Muster GmbH"
+            data-company-input
+            {% if not preview.shows_company %}disabled{% endif %}
+          >
+        </div>
+      </fieldset>
+
+      <fieldset class="form-section">
+        <legend class="form-section-title">3. Antragsteller</legend>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="permit-first-name" class="form-label">Vorname</label>
+            <input
+              id="permit-first-name"
+              name="first_name"
+              type="text"
+              value="{{ form_data.first_name }}"
+              class="form-input"
+              autocomplete="given-name"
+              maxlength="80"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="permit-last-name" class="form-label">Nachname</label>
+            <input
+              id="permit-last-name"
+              name="last_name"
+              type="text"
+              value="{{ form_data.last_name }}"
+              class="form-input"
+              autocomplete="family-name"
+              maxlength="80"
+              required
+            >
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="permit-email" class="form-label">E-Mail-Adresse</label>
+            <input
+              id="permit-email"
+              name="email"
+              type="email"
+              value="{{ form_data.email }}"
+              class="form-input"
+              autocomplete="email"
+              maxlength="180"
+              aria-describedby="permit-email-hint"
+              required
+            >
+            <p id="permit-email-hint" class="form-hint">
+              An diese Adresse senden wir Ihren Bestaetigungslink und 6-stelligen Code.
+            </p>
+          </div>
+
+          <div class="form-field">
+            <label for="permit-phone" class="form-label">Telefonnummer (optional)</label>
+            <input
+              id="permit-phone"
+              name="phone"
+              type="tel"
+              value="{{ form_data.phone }}"
+              class="form-input"
+              autocomplete="tel"
+              maxlength="40"
+              placeholder="z. B. 030 1234567"
+            >
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="form-section">
+        <legend class="form-section-title">4. Hinweise und Zustimmung</legend>
+
+        <div class="checkbox-stack">
+          <label class="checkbox-item">
+            <input type="checkbox" name="agree_agb" value="1" {% if form_data.agree_agb %}checked{% endif %} required>
+            <span>Ich akzeptiere die Nutzungsbedingungen und Gebuehrenregelungen fuer Einfahrgenehmigungen.</span>
+          </label>
+
+          <label class="checkbox-item">
+            <input type="checkbox" name="agree_privacy" value="1" {% if form_data.agree_privacy %}checked{% endif %} required>
+            <span>Ich habe die Datenschutzhinweise zur zweckgebundenen Verarbeitung meiner Antragsdaten zur Kenntnis genommen.</span>
+          </label>
+
+          <label class="checkbox-item">
+            <input type="checkbox" name="agree_order" value="1" {% if form_data.agree_order %}checked{% endif %} required>
+            <span>Ich halte die Gartenordnung, Schrittgeschwindigkeit (5 km/h) sowie die Einfahr- und Ruhezeiten ein.</span>
+          </label>
+        </div>
+      </fieldset>
+
+      {% if pow_enabled and pow_challenge is not null %}
+        <div class="pow-status-bar" role="status" aria-live="polite" data-pow-status>
+          Sicherheitspruefung wird im Browser vorbereitet...
+        </div>
+      {% endif %}
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" data-permit-submit-btn>
+          Antrag pruefen &amp; Bestaetigungs-E-Mail anfordern
+        </button>
+      </div>
+    </form>
+
+    <aside class="card permit-preview-card" aria-labelledby="preview-heading" aria-live="polite" data-permit-preview-card>
+      <div class="card-title-row">
+        <h2 id="preview-heading" class="card-title">Vorschau &amp; Gebuehr</h2>
+        <span class="badge badge-info" data-preview-vehicle>{{ preview.vehicle_label }}</span>
+      </div>
+
+      <p class="preview-price tabular-nums" data-preview-price>{{ preview.price_formatted }}</p>
+      <p class="card-text" data-preview-template>{{ preview.template_label }}</p>
+
+      <dl class="meta-list">
+        <div class="meta-row">
+          <dt>Gueltigkeitszeitraum</dt>
+          <dd class="tabular-nums" data-preview-period>
+            {{ preview.valid_from_formatted }} - {{ preview.valid_until_formatted }}
+          </dd>
+        </div>
+      </dl>
+
+      <div class="preview-section">
+        <h3 class="preview-section-title">Einfahr- und Ruhezeiten</h3>
+        <ul class="info-list" data-preview-hours-list>
+          {% for line in preview.opening_hours %}
+            <li>{{ line }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <div class="preview-section" data-preview-holidays-wrap {% if preview.holidays is empty %}hidden{% endif %}>
+        <h3 class="preview-section-title">Feiertage im Zeitraum (keine Einfahrt)</h3>
+        <ul class="info-list" data-preview-holidays-list>
+          {% for holiday in preview.holidays %}
+            <li>{{ holiday }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <p class="form-hint" data-preview-feedback hidden></p>
+    </aside>
+  </div>
+{% endblock %}
