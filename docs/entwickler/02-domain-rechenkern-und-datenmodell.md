@@ -253,6 +253,31 @@ Alle Klassen und Enums unter `src/Voucher/Domain/` haben **0 Symfony- und 0 Doct
   - **Datenschutz:** `voucher_redemptions` enthaelt **keinerlei Klartext-PII** der Antragsteller (nur technische UUIDs, Rabattbetrag in Cent und UTC-Zeitstempel).
   - **Anti-Doppel-Einloesung:** `uniq_vr_permit_id` garantiert auf Datenbankebene, dass pro Genehmigung hoechstens ein Gutschein verbucht werden kann.
 
+## Self-Service-Verlauf `/history` & `history_access_tokens` (Phase 4B)
+
+Das Self-Service-Magic-Link-Portal ist vollstaendig im bestehenden Bounded Context `src/Permit/` untergebracht (**0 zusaetzliche Cross-Slice-Kopplungen** in `deptrac.yaml`):
+
+- **Tabelle `history_access_tokens` (`HistoryAccessTokenEntity`, Migration `Version20270105000200`):**
+  - `id` (`VARCHAR(36)` `PRIMARY KEY`)
+  - `token_hash` (`VARCHAR(64)` `NOT NULL`, `UNIQUE INDEX uniq_hat_token_hash`, SHA-256-Hex des rohen 64-Hex-Einmal-Tokens - Klartext-Tokens werden niemals persistiert)
+  - `email_blind_index` (`VARCHAR(64)` `NOT NULL`, `INDEX idx_hat_email_bi`, gebunden an den aktiven bzw. gefundenen HMAC-Blind-Index der E-Mail-Adresse)
+  - `expires_at` (`DATETIME NOT NULL`, UTC, `INDEX idx_hat_expires_at`, Standard TTL `30` Minuten)
+  - `consumed_at` (`DATETIME DEFAULT NULL`, UTC, gesetzt beim atomaren Einmal-Verbrauch)
+  - `created_at` (`DATETIME NOT NULL`, UTC)
+- **`HistoryAccessTokenRepository` (`src/Permit/Infrastructure/Persistence/Repository/HistoryAccessTokenRepository.php`):**
+  - `save(HistoryAccessTokenEntity $token)`: persistiert und flusht einen neuen Einmal-Token.
+  - `consumeAtomically(string $tokenHash, \DateTimeImmutable $now): ?string`: fuehrt ein bedingtes DBAL-`UPDATE` (`WHERE token_hash = :tokenHash AND consumed_at IS NULL AND expires_at > :nowUtc`) aus und liest `email_blind_index` nur bei `(int) $affectedRows === 1`.
+  - `deleteExpired(\DateTimeImmutable $now): int`: entfernt abgelaufene Tokens (`WHERE expires_at <= :nowUtc`).
+- **`PermitRepository`-Erweiterungen (Phase 4B):**
+  - `findNonAnonymizedByEmailBlindIndexes(array $blindIndexes): array`: laedt alle nicht anonymisierten Genehmigungen in einer einzelnen indizierten Query (`ORDER BY createdAt DESC, id DESC`, 0 N+1 auf `/history/overview`).
+  - `findDistinctEmailBlindIndexesForNonAnonymized(array $blindIndexes): array`: prueft rein ueber `SELECT DISTINCT p.emailBlindIndex` ohne PII-Entschluesselung, ob nicht anonymisierte Genehmigungen existieren.
+- **`PermitHistoryService` (`src/Permit/Application/PermitHistoryService.php`):**
+  - Konstanten: `TOKEN_TTL_MINUTES = 30`, `SESSION_BLIND_INDEXES_KEY = '_kga_history_email_blind_indexes'`, `SESSION_EXPIRES_AT_KEY = '_kga_history_expires_at'`.
+  - `requestMagicLink()`: prueft rotationssicher via `computeAllForLookup()`, bereinigt abgelaufene Tokens (`deleteExpired()`), erzeugt 32 Zufallsbytes (`bin2hex(random_bytes(32))`), speichert nur den SHA-256-Hash, rendert HTML (`templates/emails/history_magic_link.html.twig`) + Klartext-Alternative, versendet per `MailerInterface` und protokolliert `history.link_sent`.
+  - `consumeTokenAtomically()`: validiert das 64-Hex-Format, verbraucht atomar ueber `HistoryAccessTokenRepository::consumeAtomically()` und protokolliert abgelehnte Versuche als `history.access_denied`.
+  - `grantSession()`, `resolveActiveSessionBlindIndexes()`, `resolveSessionExpiresAt()`, `clearSession()`, `logout()`: verwalten den kurzlebigen Session-Grant ueber `ClockInterface` und `app.history_session_ttl_seconds` (`APP_HISTORY_SESSION_TTL_SECONDS`, Mindestwert `60` s, Default `1800` s) inkl. `$session->migrate(true)`.
+  - `assertAuthorizedPermitOwnership()` & `auditPdfDownloaded()`: fail-closed Eigentuemerpruefung (`hash_equals()`, lehnt leere Session, anonymisierte Genehmigungen und `NULL`/leeren `email_blind_index` ab) sowie Audit-Event `history.pdf_downloaded`.
+
 ## Weiterfuehrende Dokumente
 
 - [01 - Architektur und Vertical Slices](./01-architektur-und-slices.md)

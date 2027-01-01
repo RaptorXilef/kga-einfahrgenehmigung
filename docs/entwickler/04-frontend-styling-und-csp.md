@@ -131,3 +131,12 @@ Unit-Tests fuer die App-Shell-Helfer (`buildSidebarCollapsedCookie`, `parseSideb
   - `templates/permit/admin_detail.html.twig`: Zeigt bei vorhandenem Gutschein die Zeile **Gutschein / Rabatt** (Betrag bei fehlendem `privacy.finance.view` als `***` maskiert).
   - `templates/emails/permit_verification.html.twig`: Ergaenzt Gutscheincode, Rabattbetrag und regulaere Gebuehr in der Double-Opt-In-Bestaetigungsmail.
 - **CSP-Konformitaet:** Alle neuen Templates und TS-Module (`assets/ui/voucher-form.ts`, `assets/ui/permit-apply.ts`) nutzen 0 `|raw`, 0 `innerHTML`, 0 Inline-Handler und 0 Inline-Styles; `assets/app.ts` ruft `initVoucherForm()` in `bootApplication()` auf.
+
+## Self-Service-Portal-Templates & Responsive-Fix (Phase 4B)
+
+- **Neue Templates unter `templates/permit/` & `templates/emails/`:**
+  - `templates/permit/history_request.html.twig` (`GET /history`, `POST /history`): Anforderungsformular (`[data-history-request-form]`, CSRF `history_request`, `_bot_token`, verstecktes `.hp-field`), generisches Erfolgsbanner (`[data-history-sent-banner]`), Fehlerbanner sowie bedingter Hinweis mit Link **Zur Genehmigungsuebersicht** bei bereits aktiver History-Sitzung.
+  - `templates/permit/history_overview.html.twig` (`GET /history/overview`): Anzeige der Sitzungs-Ablaufzeit (`H:i`), Aktionsleiste (**Neuen Antrag stellen** + CSRF-geschuetztes Logout-Formular `[data-history-logout-form]`), Leerzustand sowie Genehmigungskarten (`[data-history-permit-card="{{ item.code }}"]`) mit Live-Statusbadge, `<dl class="meta-list">`, optionaler Gutscheinzeile, bedingtem SEPA-Zahlungshinweis (`EFG-...`) und PDF-Download-Link (`[data-history-pdf-link="{{ item.code }}"]`).
+  - `templates/emails/history_magic_link.html.twig`: HTML-E-Mail-Vorlage fuer den einmaligen, 30 Minuten gueltigen Zugangslink (ergaenzt durch eine Klartext-Alternative in `PermitHistoryService`).
+- **Oeffentliche Navigation (`templates/layout/public.html.twig`):** Neuer Link **Meine Genehmigungen** (`app_history_request`, `is-active` / `aria-current="page"` bei `current_route starts with 'app_history_'`) sowohl in der Kopfnavigation als auch in der Fusszeile.
+- **`360px`-Responsive-Wrapping-Fix (`assets/styles/app.css`):** `.card-title-row` erhaelt `flex-wrap: wrap;` und das eingebettete `& .badge` erhaelt `max-width: 100%; white-space: normal; overflow-wrap: anywhere;`, damit lange Statusbadges neben Genehmigungscodes auf `360px`-Viewports sauber umbrechen statt horizontalen Ueberlauf zu erzeugen (0 `!important`, rein token-basiert, 0 Inline-Styles).

@@ -17,7 +17,9 @@ use App\Permit\Domain\PermitBlindIndexContext;
 use App\Permit\Domain\PermitLifecycleState;
 use App\Permit\Domain\PermitPaymentStatus;
 use App\Permit\Domain\VehicleType;
+use App\Permit\Infrastructure\Persistence\Entity\HistoryAccessTokenEntity;
 use App\Permit\Infrastructure\Persistence\Entity\PermitEntity;
+use App\SharedKernel\Domain\EmailAddress;
 use App\SharedKernel\Domain\LicensePlate;
 use App\SharedKernel\Domain\PlotNumber;
 use App\SharedKernel\Domain\Time\AppTimezone;
@@ -305,6 +307,99 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
             $vouchersQueriesWith2,
             $counter->getCount(),
             'Expected delta === 0 SQL queries on /vouchers when scaling from 2 to 8 vouchers.',
+        );
+    }
+
+    public function testHistoryOverviewHasZeroNPlusOneScalingDelta(): void
+    {
+        $now = $this->clock->now();
+        /** @var BlindIndexInterface $blindIndex */
+        $blindIndex = static::getContainer()->get(BlindIndexInterface::class);
+        $applicantEmail = EmailAddress::fromString('history.nplus@example.test');
+        $emailBlindIndex = $blindIndex->compute(PermitBlindIndexContext::EMAIL, $applicantEmail->toString());
+
+        for ($i = 1; $i <= 2; ++$i) {
+            $this->entityManager->persist($this->makeHistoryPermit($i, $applicantEmail, $emailBlindIndex, $blindIndex));
+        }
+
+        $rawToken = bin2hex(random_bytes(32));
+        $this->entityManager->persist(new HistoryAccessTokenEntity(
+            id: Uuid::v4()->toRfc4122(),
+            tokenHash: hash('sha256', $rawToken),
+            emailBlindIndex: $emailBlindIndex,
+            expiresAt: $now->modify('+30 minutes'),
+            now: $now,
+        ));
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        // Grant history session via magic-link consumption.
+        $this->client->request('GET', '/history/access?token='.$rawToken);
+        self::assertSame(303, $this->client->getResponse()->getStatusCode());
+        self::assertSame('/history/overview', $this->client->getResponse()->headers->get('Location'));
+
+        $this->client->disableReboot();
+
+        /** @var SqlQueryCounter $counter */
+        $counter = static::getContainer()->get(SqlQueryCounter::class);
+
+        $counter->start();
+        $this->client->request('GET', '/history/overview');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $historyQueriesWith2 = $counter->getCount();
+        self::assertLessThanOrEqual(3, $historyQueriesWith2);
+
+        // Scale from 2 to 8 permits for the same applicant -> delta MUST be 0!
+        for ($i = 3; $i <= 8; ++$i) {
+            $this->entityManager->persist($this->makeHistoryPermit($i, $applicantEmail, $emailBlindIndex, $blindIndex));
+        }
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $counter->start();
+        $this->client->request('GET', '/history/overview');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame(
+            $historyQueriesWith2,
+            $counter->getCount(),
+            'Expected delta === 0 SQL queries on /history/overview when scaling from 2 to 8 permits.',
+        );
+    }
+
+    private function makeHistoryPermit(
+        int $index,
+        EmailAddress $email,
+        string $emailBlindIndex,
+        BlindIndexInterface $blindIndex,
+    ): PermitEntity {
+        $tz = AppTimezone::default();
+        $plate = LicensePlate::fromString(sprintf('B-NH %d', 200 + $index));
+        $plot = PlotNumber::fromString('77');
+
+        return new PermitEntity(
+            id: Uuid::v4()->toRfc4122(),
+            code: sprintf('NP4B%04d', $index),
+            lifecycleState: PermitLifecycleState::ACTIVE,
+            paymentStatus: $index % 2 === 0 ? PermitPaymentStatus::UNPAID : PermitPaymentStatus::PAID,
+            templateKey: 'std_7',
+            vehicleType: VehicleType::PKW,
+            purpose: 'Lieferung',
+            validFrom: new \DateTimeImmutable('2026-07-10', $tz),
+            validUntil: new \DateTimeImmutable('2026-07-20', $tz),
+            priceCents: 300,
+            firstName: 'NPlus',
+            lastName: 'History'.$index,
+            email: $email->toString(),
+            phone: null,
+            company: null,
+            licensePlate: $plate->toDisplay(),
+            internalComment: null,
+            plotNumber: $plot->toNormalized(),
+            licensePlateBlindIndex: $blindIndex->compute(PermitBlindIndexContext::LICENSE_PLATE, $plate->toNormalized()),
+            emailBlindIndex: $emailBlindIndex,
+            now: $this->clock->now(),
         );
     }
 

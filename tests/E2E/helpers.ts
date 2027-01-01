@@ -33,6 +33,14 @@ export interface E2eFixture {
     suspendedCode: string;
     suspendedPlate: string;
   };
+  history: {
+    applicantEmail: string;
+    permitCode: string;
+    selfServiceToken: string;
+    axeLightToken: string;
+    axeDarkToken: string;
+    mobileToken: string;
+  };
   userEmail: string;
   userPassword: string;
 }

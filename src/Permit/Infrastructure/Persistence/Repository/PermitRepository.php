@@ -115,6 +115,67 @@ final class PermitRepository extends ServiceEntityRepository
     }
 
     /**
+     * Loads all non-anonymized permits for the given email blind indexes in a single indexed query.
+     *
+     * @param list<string> $blindIndexes
+     *
+     * @return list<PermitEntity>
+     */
+    public function findNonAnonymizedByEmailBlindIndexes(array $blindIndexes): array
+    {
+        if ($blindIndexes === []) {
+            return [];
+        }
+
+        /** @var list<PermitEntity> $permits */
+        $permits = $this->createQueryBuilder('p')
+            ->where('p.emailBlindIndex IN (:blindIndexes)')
+            ->andWhere('p.isAnonymized = :notAnonymized')
+            ->setParameter('blindIndexes', $blindIndexes)
+            ->setParameter('notAnonymized', false)
+            ->orderBy('p.createdAt', 'DESC')
+            ->addOrderBy('p.id', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $permits;
+    }
+
+    /**
+     * Returns distinct email blind indexes matching at least one non-anonymized permit without decrypting PII.
+     *
+     * @param list<string> $blindIndexes
+     *
+     * @return list<string>
+     */
+    public function findDistinctEmailBlindIndexesForNonAnonymized(array $blindIndexes): array
+    {
+        if ($blindIndexes === []) {
+            return [];
+        }
+
+        /** @var list<array{emailBlindIndex: string|null}> $rows */
+        $rows = $this->createQueryBuilder('p')
+            ->select('DISTINCT p.emailBlindIndex AS emailBlindIndex')
+            ->where('p.emailBlindIndex IN (:blindIndexes)')
+            ->andWhere('p.isAnonymized = :notAnonymized')
+            ->setParameter('blindIndexes', $blindIndexes)
+            ->setParameter('notAnonymized', false)
+            ->getQuery()
+            ->getArrayResult();
+
+        $matched = [];
+        foreach ($rows as $row) {
+            $value = $row['emailBlindIndex'];
+            if (is_string($value) && trim($value) !== '') {
+                $matched[] = $value;
+            }
+        }
+
+        return $matched;
+    }
+
+    /**
      * Checks for overlapping active, non-suspended permits sharing the same license plate blind index.
      * Safely returns false when $plateBlindIndexes is empty (plates are optional for LKW/Sharing).
      *

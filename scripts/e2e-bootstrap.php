@@ -430,6 +430,32 @@ $insertVoucherStmt->execute([
     ':updated_at' => $nowUtc,
 ]);
 
+// Seed deterministic single-use magic-link tokens for anna.e2e@example.test so E2E specs can test /history/access -> /history/overview cleanly.
+$historyExpiresUtc = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify('+2 hours')->format('Y-m-d H:i:s');
+$annaEmailBlindIndex = $blindIndex->compute(PermitBlindIndexContext::EMAIL, $pkwEmail->toString());
+$historyTokens = [
+    'selfServiceToken' => 'e2e4b00000000000000000000000000000000000000000000000000000000001',
+    'axeLightToken' => 'e2e4b00000000000000000000000000000000000000000000000000000000002',
+    'axeDarkToken' => 'e2e4b00000000000000000000000000000000000000000000000000000000003',
+    'mobileToken' => 'e2e4b00000000000000000000000000000000000000000000000000000000004',
+];
+$insertHistoryTokenStmt = $pdo->prepare(
+    'INSERT INTO history_access_tokens (id, token_hash, email_blind_index, expires_at, consumed_at, created_at) '
+    .'VALUES (:id, :token_hash, :email_blind_index, :expires_at, :consumed_at, :created_at)',
+);
+$tokenIdx = 1;
+foreach ($historyTokens as $rawHistoryToken) {
+    $insertHistoryTokenStmt->execute([
+        ':id' => sprintf('00000000-0000-4000-8000-0000000004%02d', $tokenIdx),
+        ':token_hash' => hash('sha256', $rawHistoryToken),
+        ':email_blind_index' => $annaEmailBlindIndex,
+        ':expires_at' => $historyExpiresUtc,
+        ':consumed_at' => null,
+        ':created_at' => $nowUtc,
+    ]);
+    ++$tokenIdx;
+}
+
 $fixture = [
     'adminEmail' => $adminEmail,
     'adminPassword' => $adminPassword,
@@ -474,6 +500,14 @@ $fixture = [
     'vouchers' => [
         'percentCode' => 'KGA-TEST-50',
         'freeCode' => 'KGA-FREE-100',
+    ],
+    'history' => [
+        'applicantEmail' => $pkwEmail->toString(),
+        'permitCode' => 'E2E3C001',
+        'selfServiceToken' => $historyTokens['selfServiceToken'],
+        'axeLightToken' => $historyTokens['axeLightToken'],
+        'axeDarkToken' => $historyTokens['axeDarkToken'],
+        'mobileToken' => $historyTokens['mobileToken'],
     ],
     'userEmail' => $userEmail,
     'userPassword' => $userPassword,

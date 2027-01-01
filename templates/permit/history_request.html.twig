@@ -1,0 +1,78 @@
+{% extends 'layout/public.html.twig' %}
+
+{% block title %}Meine Genehmigungen - {{ association_name }}{% endblock %}
+
+{% block content %}
+  <section class="public-narrow-shell stack-form" aria-labelledby="history-request-heading">
+    <div class="card stack-form">
+      <header class="stack-compact">
+        <h1 id="history-request-heading" class="page-title">Meine Einfahrgenehmigungen</h1>
+        <p class="card-text">
+          Geben Sie die E-Mail-Adresse an, mit der Sie Ihre Einfahrgenehmigungen beantragt haben.
+          Sie erhalten einen einmaligen, 30 Minuten gueltigen Zugangslink per E-Mail.
+        </p>
+      </header>
+
+      {% if has_active_session %}
+        <div class="flash-banner flash-info" role="status">
+          <div class="stack-compact">
+            <p class="flash-text">
+              Sie sind bereits fuer Ihre persoenliche Genehmigungsuebersicht angemeldet.
+            </p>
+            <div class="form-actions">
+              <a href="{{ path('app_history_overview') }}" class="btn btn-primary">Zur Genehmigungsuebersicht</a>
+            </div>
+          </div>
+        </div>
+      {% endif %}
+
+      {% if sent_confirmation %}
+        <div class="flash-banner flash-success" role="status" data-history-sent-banner>
+          <p class="flash-text">{{ generic_sent_message }}</p>
+        </div>
+      {% endif %}
+
+      {% if error_message is not null %}
+        <div class="flash-banner flash-danger" role="alert">
+          <p class="flash-text">{{ error_message }}</p>
+        </div>
+      {% endif %}
+
+      <form action="{{ path('app_history_request_submit') }}" method="post" class="stack-form" data-history-request-form novalidate>
+        <input type="hidden" name="_token" value="{{ csrf_token('history_request') }}">
+        <input type="hidden" name="_bot_token" value="{{ bot_token }}">
+
+        <div class="hp-field" aria-hidden="true">
+          <label for="history-hp-website">Website</label>
+          <input
+            id="history-hp-website"
+            name="hp_contact_website"
+            type="text"
+            value=""
+            tabindex="-1"
+            autocomplete="off"
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="history-email" class="form-label">E-Mail-Adresse</label>
+          <input
+            id="history-email"
+            name="email"
+            type="email"
+            value="{{ email_value }}"
+            class="form-input"
+            placeholder="name@beispiel.de"
+            autocomplete="email"
+            required
+          >
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Zugangslink anfordern</button>
+          <a href="{{ path('app_permit_apply') }}" class="btn btn-secondary">Neuen Antrag stellen</a>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

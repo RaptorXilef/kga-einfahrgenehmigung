@@ -40,6 +40,7 @@ security:
         - { path: ^/permit/confirmation$, roles: PUBLIC_ACCESS }
         - { path: ^/permit/pdf$, roles: PUBLIC_ACCESS }
         - { path: ^/check$, roles: PUBLIC_ACCESS }
+        - { path: ^/history(/|$), roles: PUBLIC_ACCESS }
         - { path: ^/api/permit/, roles: PUBLIC_ACCESS }
         - { path: ^/api/cron/spam-sync$, roles: PUBLIC_ACCESS }
         - { path: ^/login$, roles: PUBLIC_ACCESS }

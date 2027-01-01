@@ -11,12 +11,13 @@ Dieses Verzeichnis enthaelt die lebende Benutzerdokumentation fuer Paechter, Vor
 - [05 - Oeffentlicher Antrag, Pruefung und PDF-Download](./05-oeffentlicher-antrag-pruefung-und-pdf.md) - Oeffentliches Antragsformular (`/`) und Website-Einbettung (`/embed`), Fahrzeugtypen (`PKW`/`LKW`/`Carsharing`), Live-Preisvorschau, Double-Opt-In-Bestaetigung (`/verify` -> `/permit/confirmation`), A4-PDF-Download (`/permit/pdf`) und QR-Pruefung vor Ort (`/check?code=...`)
 - [06 - Genehmigungsverwaltung und Schnellsuche](./06-genehmigungsverwaltung-und-schnellsuche.md) - Admin-Verwaltung (`/permits`), bidirektionale `POST`-Schnellsuche **Kennzeichen <-> Parzelle** ohne PII in der URL (`/dashboard` und `/permits/lookup`), Sitzungssuche (`/permits/search`), manuelle Anlage (`/permits/create`), Detailansicht (`/permits/{id}`), Zahlungen, Sperren, PDF-Ausweis sowie Step-Up-geschuetztes Stornieren und DSGVO-Anonymisieren
 - [07 - Gutscheine verwalten und einloesen](./07-gutscheine-verwalten-und-einloesen.md) - Einloesung im oeffentlichen Formular (`/` und `/embed`) mit Live-Rabattvorschau und automatischer Befreiung bei `0,00 EUR`, Admin-Verwaltung (`/vouchers`, `/vouchers/create`, `/vouchers/{id}/edit`), Stapel-Erstellung (`1..50`), Aktivieren/Deaktivieren und Step-Up-geschuetztes Loeschen
+- [08 - Meine Genehmigungen und Verlauf (`/history`)](./08-meine-genehmigungen-und-verlauf.md) - Passwortloser Einmal-Link per E-Mail (30 min gueltig, tokenfreie Weiterleitung auf `/history/overview`), Uebersicht eigener Genehmigungen inkl. Live-Status und SEPA-Verwendungszweck, erneuter A4-PDF-Download und sicheres Abmelden
 - [Rollen- und Berechtigungsmatrix (Referenz)](../rollen-und-berechtigungsgruppen.md) - Vollstaendiges Verzeichnis aller 49 Berechtigungsschluessel und Standardrollen
 
 ## Geplante Kapitel (folgende Phasen)
 
 1. Zahlung (Ueberweisung mit Bank-Import, optional PayPal, optional Mollie)
-2. Paechter-Verlauf per Magic-Link oder optionalem Paechter-Konto (`/history`)
-3. Erweiterte Verwaltung (Exporte, Backups, Wartung & Updates)
+2. Erweiterte Verwaltung (Exporte, Backups, Wartung & Updates)
+3. Optionales separates Paechter-Konto mit Passwort/2FA (Phase 6)
 
 Die Kapitel werden mit dem Abschluss jeder Fachphase im Doku-Sync-Schritt detailliert ausgebaut.

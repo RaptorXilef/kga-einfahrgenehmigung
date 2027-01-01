@@ -1288,8 +1288,15 @@
 
   .card-title-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
+
+    & .badge {
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
 
     &[hidden] {
       display: none;

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8">
+    <title>{{ association_name }} - Zugangslink zu Ihren Einfahrgenehmigungen</title>
+  </head>
+  <body>
+    <h1>{{ association_name }} - Meine Einfahrgenehmigungen</h1>
+    <p>Guten Tag,</p>
+    <p>
+      ueber folgenden persoenlichen Einmal-Link koennen Sie Ihre bisherigen Einfahrgenehmigungen einsehen
+      und als PDF-Dokument herunterladen:
+    </p>
+    <p>
+      <strong>Persoenlicher Zugangslink:</strong><br>
+      <a href="{{ access_url }}">{{ access_url }}</a>
+    </p>
+    <p>
+      Dieser Link ist einmalig verwendbar und gueltig bis {{ expires_at }} Uhr ({{ ttl_minutes }} Minuten).
+    </p>
+    <p>
+      Falls Sie keinen Zugangslink angefordert haben, koennen Sie diese E-Mail ignorieren.
+    </p>
+  </body>
+</html>

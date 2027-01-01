@@ -11,7 +11,7 @@ import {
 
 const AUDIT_THEMES: readonly ThemePreference[] = ['light', 'dark'];
 
-const PUBLIC_ROUTES: readonly string[] = ['/', '/check', '/login'];
+const PUBLIC_ROUTES: readonly string[] = ['/', '/check', '/history', '/login'];
 const AUTHENTICATED_ROUTES: readonly string[] = [
   '/dashboard',
   '/profile',
@@ -42,6 +42,12 @@ test.describe('WCAG 2.1 AA accessibility audit in Light and Dark Mode', () => {
       }
 
       const fixture = loadFixture();
+      const historyToken = theme === 'dark' ? fixture.history.axeDarkToken : fixture.history.axeLightToken;
+      await page.goto(`/history/access?token=${historyToken}`);
+      await expect(page).toHaveURL(/\/history\/overview$/);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await runAxeAudit(page, `/history/overview [${theme}]`);
+
       const account = theme === 'dark' ? fixture.adminAccounts.dark : fixture.adminAccounts.light;
       await submitPasswordLogin(page, account.email, account.password);
 

@@ -96,7 +96,9 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
         return $path === '/verify'
             || str_starts_with($path, '/verify/')
             || $path === '/check'
-            || str_starts_with($path, '/check/');
+            || str_starts_with($path, '/check/')
+            || $path === '/history'
+            || str_starts_with($path, '/history/');
     }
 
     /**
@@ -128,6 +130,7 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
             '/health',
             '/verify',
             '/check',
+            '/history',
             '/permits',
             '/permit',
             '/vouchers',

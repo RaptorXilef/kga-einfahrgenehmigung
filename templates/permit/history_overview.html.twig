@@ -1,0 +1,106 @@
+{% extends 'layout/public.html.twig' %}
+
+{% block title %}Meine Genehmigungsuebersicht - {{ association_name }}{% endblock %}
+
+{% block content %}
+  <section class="public-narrow-shell stack-form" aria-labelledby="history-overview-heading">
+    <div class="card stack-form">
+      <div class="card-title-row">
+        <div class="stack-compact">
+          <h1 id="history-overview-heading" class="page-title">Meine Einfahrgenehmigungen</h1>
+          <p class="card-text">
+            Hier finden Sie alle unter Ihrer E-Mail-Adresse ausgestellten Einfahrgenehmigungen inklusive PDF-Download.
+            {% if session_expires_at is not null %}
+              Ihre Sitzung ist aus Sicherheitsgruenden bis {{ session_expires_at }} Uhr gueltig.
+            {% endif %}
+          </p>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <a href="{{ path('app_permit_apply') }}" class="btn btn-primary">Neuen Antrag stellen</a>
+        <form action="{{ path('app_history_logout') }}" method="post" data-history-logout-form>
+          <input type="hidden" name="_token" value="{{ csrf_token('history_logout') }}">
+          <button type="submit" class="btn btn-secondary">Abmelden</button>
+        </form>
+      </div>
+    </div>
+
+    {% if permits is empty %}
+      <div class="card stack-compact">
+        <h2 class="card-title">Keine Genehmigungen vorhanden</h2>
+        <p class="card-text">
+          Fuer diese E-Mail-Adresse liegen aktuell keine aktiven oder vergangenen Einfahrgenehmigungen vor.
+        </p>
+      </div>
+    {% else %}
+      {% for item in permits %}
+        <article class="card stack-form" data-history-permit-card="{{ item.code }}">
+          <div class="card-title-row">
+            <h2 class="card-title tabular-nums">{{ item.code }}</h2>
+            <span class="badge {{ item.status_badge_class }}">{{ item.status_label }}</span>
+          </div>
+
+          <dl class="meta-list">
+            <div class="meta-row">
+              <dt>Genehmigungsart</dt>
+              <dd>{{ item.template_label }} ({{ item.vehicle_type_label }})</dd>
+            </div>
+            <div class="meta-row">
+              <dt>Gueltigkeitszeitraum</dt>
+              <dd class="tabular-nums">{{ item.valid_from }} bis {{ item.valid_until }}</dd>
+            </div>
+            <div class="meta-row">
+              <dt>Parzelle</dt>
+              <dd>{{ item.plot_number }}</dd>
+            </div>
+            <div class="meta-row">
+              <dt>Kennzeichen</dt>
+              <dd>{{ item.license_plate }}</dd>
+            </div>
+            {% if item.voucher_code is not null %}
+              <div class="meta-row">
+                <dt>Gutschein</dt>
+                <dd class="tabular-nums">
+                  {{ item.voucher_code }}
+                  {% if item.discount_cents > 0 %}(-{{ item.discount_formatted }}){% endif %}
+                </dd>
+              </div>
+            {% endif %}
+            <div class="meta-row">
+              <dt>Gebuehr / Zahlung</dt>
+              <dd class="tabular-nums">{{ item.price_formatted }} ({{ item.payment_status_label }})</dd>
+            </div>
+            <div class="meta-row">
+              <dt>Erstellt am</dt>
+              <dd class="tabular-nums">{{ item.created_at }} Uhr</dd>
+            </div>
+          </dl>
+
+          {% if not item.is_payment_settled and item.wire_reference is not null %}
+            <div class="flash-banner flash-warning" role="status">
+              <div class="stack-compact">
+                <p class="flash-text">
+                  <strong>Zahlungshinweis:</strong> Bitte ueberweisen Sie {{ item.price_formatted }}
+                  {% if item.due_date is not null %}bis {{ item.due_date }}{% endif %}
+                  mit dem Verwendungszweck:
+                </p>
+                <p class="confirmation-reference tabular-nums">{{ item.wire_reference }}</p>
+              </div>
+            </div>
+          {% endif %}
+
+          <div class="form-actions">
+            <a
+              href="{{ path('app_history_pdf', {id: item.id}) }}"
+              class="btn btn-primary"
+              data-history-pdf-link="{{ item.code }}"
+            >
+              Als PDF speichern
+            </a>
+          </div>
+        </article>
+      {% endfor %}
+    {% endif %}
+  </section>
+{% endblock %}

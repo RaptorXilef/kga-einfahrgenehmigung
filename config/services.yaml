@@ -7,6 +7,7 @@ parameters:
     app.session_idle_timeout: '%env(int:APP_SESSION_IDLE_TIMEOUT)%'
     app.session_idle_warning_seconds: '%env(int:APP_SESSION_IDLE_WARNING_SECONDS)%'
     app.step_up_ttl_seconds: '%env(int:APP_STEP_UP_TTL_SECONDS)%'
+    app.history_session_ttl_seconds: '%env(int:APP_HISTORY_SESSION_TTL_SECONDS)%'
     app.recovery_code_bcrypt_cost: 10
     app.webauthn_rp_id: '%env(string:WEBAUTHN_RP_ID)%'
     app.webauthn_rp_name: '%env(string:WEBAUTHN_RP_NAME)%'

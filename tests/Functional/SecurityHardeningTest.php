@@ -147,4 +147,29 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
         $this->client->request('GET', '/logout');
         self::assertSame(405, $this->client->getResponse()->getStatusCode());
     }
+
+    public function testHistoryRoutesEnforceNoReferrerNoStoreAndFailClosedPdfAccess(): void
+    {
+        $this->client->request('GET', '/history');
+        $historyResponse = $this->client->getResponse();
+        self::assertSame(200, $historyResponse->getStatusCode());
+        self::assertSame('DENY', $historyResponse->headers->get('X-Frame-Options'));
+        self::assertSame('no-referrer', $historyResponse->headers->get('Referrer-Policy'));
+        self::assertStringContainsString('no-store', (string) $historyResponse->headers->get('Cache-Control', ''));
+        self::assertStringContainsString('private', (string) $historyResponse->headers->get('Cache-Control', ''));
+
+        $this->client->request('GET', '/history/access?token=invalid-token');
+        $accessResponse = $this->client->getResponse();
+        self::assertSame(303, $accessResponse->getStatusCode());
+        self::assertSame('/history', $accessResponse->headers->get('Location'));
+        self::assertSame('no-referrer', $accessResponse->headers->get('Referrer-Policy'));
+        self::assertStringContainsString('no-store', (string) $accessResponse->headers->get('Cache-Control', ''));
+
+        $this->client->request('GET', '/history/pdf/00000000-0000-4000-8000-000000000999');
+        $pdfResponse = $this->client->getResponse();
+        self::assertSame(403, $pdfResponse->getStatusCode());
+        self::assertSame('nosniff', $pdfResponse->headers->get('X-Content-Type-Options'));
+        self::assertSame('no-referrer', $pdfResponse->headers->get('Referrer-Policy'));
+        self::assertStringContainsString('no-store', (string) $pdfResponse->headers->get('Cache-Control', ''));
+    }
 }

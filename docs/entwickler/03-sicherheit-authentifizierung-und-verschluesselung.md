@@ -31,6 +31,7 @@ Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigu
   - `^/permit/confirmation$` -> `PUBLIC_ACCESS`
   - `^/permit/pdf$` -> `PUBLIC_ACCESS`
   - `^/check$` -> `PUBLIC_ACCESS`
+  - `^/history(/|$)` -> `PUBLIC_ACCESS`
   - `^/api/permit/` -> `PUBLIC_ACCESS`
   - `^/api/cron/spam-sync$` -> `PUBLIC_ACCESS` (fail-closed per `X-Cron-Token` im Controller)
   - `^/login$` -> `PUBLIC_ACCESS`
@@ -307,10 +308,10 @@ Verbindliche Sicherheits- und Datenschutz-Invariante fuer alle bestehenden und k
 - **Framing:** `X-Frame-Options: DENY` (ausser wenn `/embed` eine gueltige `frame-ancestors`-Allowlist nutzt).
 - **Weitere Header:**
   - `X-Content-Type-Options: nosniff`
-  - `Referrer-Policy: strict-origin-when-cross-origin` (auf `/verify`, `/verify/*`, `/check` und `/check/*`: **`no-referrer`**)
+  - `Referrer-Policy: strict-origin-when-cross-origin` (auf `/verify`, `/verify/*`, `/check`, `/check/*`, **`/history`** und **`/history/*`**: **`no-referrer`**)
   - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`
 - **`Cache-Control: no-store, private` + `Pragma: no-cache`** fuer sensible Praefixe:
-  - `/login`, `/logout`, `/health`, `/verify`, `/check`, `/permits`, `/permit`, **`/vouchers`**, `/checkout`, `/success`, `/forgot-password`, `/reset-password`, `/admin`, `/account`, **`/api`**, `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, **`/system`**.
+  - `/login`, `/logout`, `/health`, `/verify`, `/check`, **`/history`**, `/permits`, `/permit`, **`/vouchers`**, `/checkout`, `/success`, `/forgot-password`, `/reset-password`, `/admin`, `/account`, **`/api`**, `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, **`/system`**.
 
 ## Sichere Raster-Avatar-Verarbeitung (`AvatarStorageService` & `AvatarController`)
 
@@ -353,6 +354,36 @@ Sicherheitspruefungen in `AvatarStorageService::store()`:
   - `VoucherAdminService`: `voucher.created`, `voucher.batch_created`, `voucher.updated`, `voucher.toggled`, `voucher.deleted` (enthalten nur Code, Typ, Wert, Limits, Vorlage, Status und Zaehler - keinerlei Antragsteller-PII).
   - `PublicPermitVerificationService`: `voucher.redeemed` und `voucher.redemption_failed` (inkl. `error_code`, `template_key` bzw. `permit_code`, `discount_cents`, `final_price_cents`). `permit.created_public` protokolliert ergaenzend `voucher_code` und `discount_cents`.
 - **Header-Schutz:** `'/vouchers'` ist in `SecurityHeadersSubscriber::requiresNoStoreCache()` aufgenommen (`Cache-Control: no-store, private`, `Pragma: no-cache`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`).
+
+## Self-Service-Magic-Link-Portal `/history` (Phase 4B)
+
+Alle Sicherheitsinvarianten fuer den passwortlosen Paechter-Verlauf (`PermitHistoryController`, `PermitHistoryService`, `HistoryAccessTokenRepository`):
+
+- **Strikte Anti-Enumeration auf `POST /history`:**
+  - Unabhaengig davon, ob zu einer E-Mail-Adresse nicht anonymisierte Genehmigungen vorliegen, werden identischer IP-Rate-Limit-Verbrauch (`history_request`: `sliding_window`, `limit: 5`, `interval: '15 minutes'`, SHA-256-gehashter IP-Schluessel), identischer HTTP-`303 See Other`-Redirect auf `/history?sent=1` und identischer Hinweis (`PermitHistoryController::GENERIC_SENT_MESSAGE`) ausgespielt.
+  - Honeypot (`hp_contact_website`) wird still mit `303 /history?sent=1` verworfen; signiertes Min-Submit-Time-Token (`_bot_token` via `BotProtectionPolicy`) liefert bei Verstoss HTTP `422`.
+  - E-Mails werden ausschliesslich versendet, wenn `findDistinctEmailBlindIndexesForNonAnonymized()` mindestens einen Treffer liefert (0 PII-Entschluesselung bei der Vorpruefung).
+- **Atomarer Einmal-Token-Verbrauch & Rate-Limit auf `GET /history/access`:**
+  - IP-Rate-Limiter `history_access` (`sliding_window`, `limit: 15`, `interval: '15 minutes'`, SHA-256-gehashte IP).
+  - Vor dem Erzeugen neuer Tokens bereinigt `PermitHistoryService::requestMagicLink()` abgelaufene Eintraege (`deleteExpired()`).
+  - `HistoryAccessTokenRepository::consumeAtomically()` nutzt einen bedingten DBAL-`UPDATE` (`WHERE token_hash = :tokenHash AND consumed_at IS NULL AND expires_at > :nowUtc`) und akzeptiert das Token nur bei exakt `(int) $affectedRows === 1` (schuetzt gegen Doppelklicks und Race-Conditions auf MariaDB und SQLite).
+  - Im Fehlerfall (ungueltiges Format, unbekannt, abgelaufen oder bereits verbraucht) erfolgt `303 See Other` auf `/history` mit Flash-Meldung.
+- **Zero-Token / Zero-PII in URLs & kurzlebiger Session-Grant:**
+  - `GET /history/access?token=...` erzwingt `Referrer-Policy: no-referrer` sowie `Cache-Control: no-store, private` (`Pragma: no-cache`), migriert die Sitzung (`$session->migrate(true)`), speichert den kurzlebigen Grant (`_kga_history_email_blind_indexes`, `_kga_history_expires_at` via `ClockInterface` und `APP_HISTORY_SESSION_TTL_SECONDS=1800`) und leitet sofort per HTTP `303 See Other` auf die tokenfreie URL `/history/overview` um.
+  - `resolveActiveSessionBlindIndexes()` arbeitet fail-closed: fehlen Schluessel, ist der Grant abgelaufen oder die Liste leer, wird die Sitzung bereinigt (`clearSession()`) und `null` zurueckgegeben.
+  - Auf `/history/overview` laeuft `PermitCheckEvaluator` strikt mit `$includeStaffDetails = false`, sodass `suspensionReason` und `internalComment` niemals ausgeliefert werden.
+- **Fail-Closed IDOR-Schutz auf `GET /history/pdf/{id}` & `POST /history/logout`:**
+  - Ohne aktive History-Session oder bei fehlendem/fremdem Permit antwortet `GET /history/pdf/{id}` fail-closed mit HTTP `403`, `Content-Type: text/plain; charset=UTF-8`, `X-Content-Type-Options: nosniff` und `Cache-Control: no-store, private` (plus globalem `Referrer-Policy: no-referrer` und `X-Frame-Options: DENY`).
+  - `PermitHistoryService::assertAuthorizedPermitOwnership()` prueft `sessionBlindIndexes !== []`, `!$permit->isAnonymized()`, nicht-leeren `emailBlindIndex` und zeitkonstanten Vergleich per `hash_equals()`.
+  - `POST /history/logout` prueft CSRF (`history_logout`; ungueltig -> HTTP `403` mit `nosniff` + `no-store, private`), entfernt die History-Session-Schluessel und leitet per `303 See Other` auf `/history` um.
+- **Nicht-PII-Audit-Ereignisse (`AuditActor::anonymous()`):**
+  - `history.link_sent` (`target_type: history_access`, `target_id: tokenId`, `context: {ttl_minutes}`),
+  - `history.access_granted` (`context: {ttl_seconds}`),
+  - `history.access_denied` (`context: {reason}`: `invalid_format` oder `invalid_or_expired_or_consumed`),
+  - `history.pdf_downloaded` (`target_type: permit`, `target_id: permitId`, `context: {permit_code}`),
+  - `history.logout` (`context: {}`).
+  - Weder rohe Tokens noch E-Mail-Adressen oder andere Klartext-PII landen in `audit_logs`.
+- **Firewall-Freigabe:** `^/history(/|$)` ist in `config/packages/security.yaml` als `PUBLIC_ACCESS` konfiguriert; die Autorisierung erfolgt strikt ueber den Session-Grant und die Ownership-Pruefung.
 
 ## Ausblick (Folgephasen)
 

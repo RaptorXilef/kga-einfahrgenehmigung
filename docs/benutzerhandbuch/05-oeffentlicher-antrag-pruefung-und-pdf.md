@@ -79,7 +79,7 @@ Auf `/permit/confirmation` sehen Sie:
 
 Das A4-PDF enthaelt einen lokal erzeugten QR-Code zur direkten Vor-Ort-Pruefung, das Vereinslogo, alle Genehmigungsdaten, Einfahr- und Ruhezeiten, Feiertagshinweise sowie die Bedingungen fuer die Einfahrt (Auslage hinter der Windschutzscheibe, Schrittgeschwindigkeit max. 5 km/h, kein Dauerparken auf Gemeinschaftswegen).
 
-**Hinweis zum PDF-Download:** Der direkte Download unter `/permit/pdf` ist an die aktuelle Browsersitzung der gerade bestaetigten Genehmigung gebunden (`Cache-Control: no-store, private`). Speichern oder drucken Sie das PDF daher am besten direkt im Anschluss an die Bestaetigung.
+**Hinweis zum PDF-Download:** Der direkte Download unter `/permit/pdf` ist an die aktuelle Browsersitzung der gerade bestaetigten Genehmigung gebunden (`Cache-Control: no-store, private`). Speichern oder drucken Sie das PDF daher am besten direkt im Anschluss an die Bestaetigung. Falls Sie eine bereits ausgestellte Genehmigung spaeter erneut ansehen oder als PDF herunterladen moechten, nutzen Sie den Bereich **Meine Genehmigungen** (`/history`) - siehe [08 - Meine Genehmigungen und Verlauf (`/history`)](./08-meine-genehmigungen-und-verlauf.md).
 
 ## 3. Genehmigung vor Ort pruefen (`/check`)
 

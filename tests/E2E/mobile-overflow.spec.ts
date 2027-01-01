@@ -7,7 +7,7 @@ import {
   submitPasswordLogin,
 } from './helpers.ts';
 
-const PUBLIC_ROUTES: readonly string[] = ['/', '/check', '/login'];
+const PUBLIC_ROUTES: readonly string[] = ['/', '/check', '/history', '/login'];
 const AUTHENTICATED_ROUTES: readonly string[] = [
   '/dashboard',
   '/profile',
@@ -35,6 +35,10 @@ test.describe('Mobile 360px zero horizontal overflow guard', () => {
     }
 
     const fixture = loadFixture();
+    await page.goto(`/history/access?token=${fixture.history.mobileToken}`);
+    await expect(page).toHaveURL(/\/history\/overview$/);
+    await assertNoHorizontalOverflow(page, '/history/overview (360px)');
+
     const account = fixture.adminAccounts.mobile;
     await submitPasswordLogin(page, account.email, account.password);
 

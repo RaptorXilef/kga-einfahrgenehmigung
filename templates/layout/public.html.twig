@@ -39,6 +39,13 @@
           >
             Pruefen
           </a>
+          <a
+            href="{{ path('app_history_request') }}"
+            class="public-nav-link{{ current_route starts with 'app_history_' ? ' is-active' : '' }}"
+            {% if current_route starts with 'app_history_' %}aria-current="page"{% endif %}
+          >
+            Meine Genehmigungen
+          </a>
           <a href="{{ path('app_login') }}" class="public-nav-link">
             Verwaltung
           </a>
@@ -87,6 +94,7 @@
           <a href="{{ path('app_permit_apply') }}" class="public-footer-link">Neuer Antrag</a>
           <a href="{{ path('app_permit_verify') }}" class="public-footer-link">Code bestaetigen</a>
           <a href="{{ path('app_permit_check') }}" class="public-footer-link">Genehmigung pruefen</a>
+          <a href="{{ path('app_history_request') }}" class="public-footer-link">Meine Genehmigungen</a>
         </div>
       </div>
     </footer>
