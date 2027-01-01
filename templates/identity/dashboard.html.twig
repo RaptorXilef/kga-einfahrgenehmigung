@@ -1,0 +1,53 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Startseite - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}Uebersicht{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Willkommen, {{ current_user.username }}</h1>
+      <p class="page-subtitle">
+        Angemeldet mit der Rolle <strong>{{ current_user.roleName }}</strong>
+        {% if current_user.isSuperadmin %}
+          <span class="badge badge-info">Superadmin</span>
+        {% endif %}
+      </p>
+    </div>
+  </header>
+
+  <section class="summary-grid" aria-label="Kennzahlen">
+    {% if stats.users_total is not null %}
+      <article class="card summary-card">
+        <p class="summary-label">Benutzerkonten</p>
+        <p class="summary-value tabular-nums">{{ stats.users_active }} / {{ stats.users_total }}</p>
+        <p class="summary-hint">Aktive Konten von insgesamt {{ stats.users_total }} registrierten Mitarbeitenden.</p>
+        <a href="{{ path('app_users_index') }}" class="summary-link">Benutzer verwalten</a>
+      </article>
+    {% endif %}
+
+    {% if stats.roles_total is not null %}
+      <article class="card summary-card">
+        <p class="summary-label">Rollen &amp; Rechte</p>
+        <p class="summary-value tabular-nums">{{ stats.roles_total }}</p>
+        <p class="summary-hint">System- und Vereinsrollen fuer eine praezise Rechtevergabe.</p>
+        <a href="{{ path('app_roles_index') }}" class="summary-link">Rollen verwalten</a>
+      </article>
+    {% endif %}
+
+    <article class="card summary-card">
+      <p class="summary-label">Mein Konto</p>
+      <p class="summary-value tabular-nums">{{ stats.effective_permission_count }}</p>
+      <p class="summary-hint">Aktive Einzelberechtigungen ueber Rolle und eventuelle Direktrechte.</p>
+      <a href="{{ path('app_profile') }}" class="summary-link">Profil &amp; Sicherheit</a>
+    </article>
+  </section>
+
+  <section class="card notice-card" aria-labelledby="upcoming-permits-heading">
+    <h2 id="upcoming-permits-heading" class="card-title">Schnellsuche fuer Einfahrgenehmigungen</h2>
+    <p class="card-text">
+      Die Schnellsuche nach Kennzeichen und Parzelle sowie die Antrags- und Ausweisverwaltung folgen im naechsten
+      Ausbauschritt (Phase 3). Alle internen Konten, Rollen und Berechtigungen sind bereits produktiv aktiv.
+    </p>
+  </section>
+{% endblock %}

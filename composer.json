@@ -28,11 +28,13 @@
     "doctrine/doctrine-migrations-bundle": "^3.7",
     "doctrine/migrations": "^3.10",
     "doctrine/orm": "^3.3",
+    "doctrine/persistence": "^4.2",
     "dompdf/dompdf": "^3.1",
     "pentatrion/vite-bundle": "^8.2",
     "psr/cache": "^3.0",
     "psr/log": "^3.0",
     "symfony/apache-pack": "^1.0",
+    "symfony/cache": "7.4.*",
     "symfony/console": "7.4.*",
     "symfony/dependency-injection": "7.4.*",
     "symfony/dotenv": "7.4.*",
@@ -48,6 +50,7 @@
     "symfony/mime": "7.4.*",
     "symfony/monolog-bundle": "^4.1",
     "symfony/password-hasher": "7.4.*",
+    "symfony/rate-limiter": "7.4.*",
     "symfony/routing": "7.4.*",
     "symfony/runtime": "7.4.*",
     "symfony/security-bundle": "7.4.*",
@@ -81,7 +84,6 @@
     "spaze/phpstan-disallowed-calls": "^4.15",
     "spomky-labs/cbor-php": "^3.5",
     "symfony/browser-kit": "7.4.*",
-    "symfony/cache": "7.4.*",
     "symfony/css-selector": "7.4.*",
     "symfony/dom-crawler": "7.4.*",
     "symfony/maker-bundle": "^1.61",
@@ -210,12 +212,12 @@
     "test-mutation": [
       "Composer\\Config::disableProcessTimeout",
       "@putenv XDEBUG_MODE=off",
-      "@php -d xdebug.mode=off -d pcov.enabled=1 -d pcov.directory=src vendor/bin/infection --configuration=infection.json5 --threads=12 --min-msi=80 --min-covered-msi=85 --show-mutations=0"
+      "@php scripts/test-mutation.php"
     ],
     "test-mutation-diff": [
       "Composer\\Config::disableProcessTimeout",
       "@putenv XDEBUG_MODE=off",
-      "@php -d xdebug.mode=off -d pcov.enabled=1 -d pcov.directory=src vendor/bin/infection --configuration=infection.json5 --git-diff-lines --git-diff-base=HEAD --threads=12 --min-msi=80 --min-covered-msi=85 --show-mutations=0"
+      "@php scripts/test-mutation.php --diff"
     ],
     "analyse": [
       "@putenv XDEBUG_MODE=off",

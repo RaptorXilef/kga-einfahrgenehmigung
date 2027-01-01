@@ -84,7 +84,7 @@ export async function attachZeroErrorGuards(page: Page): Promise<ZeroErrorGuard>
 
 export async function loginAs(page: Page, email: string, password: string): Promise<void> {
   await page.goto('/login');
-  await page.locator('#login-email').fill(email);
+  await page.locator('#login-identifier').fill(email);
   await page.locator('#login-password').fill(password);
   await Promise.all([
     page.waitForURL((url) => !url.pathname.endsWith('/login')),

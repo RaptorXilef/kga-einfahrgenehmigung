@@ -1,6 +1,7 @@
 parameters:
     app.timezone: '%env(string:APP_TIMEZONE)%'
     app.embed_frame_ancestors: '%env(string:APP_EMBED_FRAME_ANCESTORS)%'
+    app.avatar_storage_dir: '%kernel.project_dir%/var/uploads/avatars'
 
 services:
     _defaults:

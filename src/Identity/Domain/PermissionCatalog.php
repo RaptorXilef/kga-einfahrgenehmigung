@@ -1,0 +1,564 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Identity\Domain;
+
+final class PermissionCatalog
+{
+    public const string WILDCARD = '*';
+    public const string SUPERADMIN_ATTRIBUTE = 'SUPERADMIN';
+
+    public const string ADMIN_ACCESS = 'admin.access';
+    public const string SYSTEM_USERS_MANAGE = 'system.users.manage';
+    public const string SYSTEM_ROLES_MANAGE = 'system.roles.manage';
+    public const string SYSTEM_MANAGE = 'system.manage';
+    public const string SYSTEM_AUDIT_VIEW_SUPERADMIN = 'system.audit.view_superadmin';
+
+    public const string ROLE_ADMIN_ID = 'role_admin';
+    public const string ROLE_FINANCE_ID = 'role_finance';
+    public const string ROLE_SUPPORT_ID = 'role_support';
+    public const string ROLE_INSPECTOR_ID = 'role_inspector';
+
+    /** @var array<string, PermissionDefinition>|null */
+    private static ?array $cache = null;
+
+    /**
+     * @return array<string, PermissionDefinition>
+     */
+    public static function all(): array
+    {
+        if (self::$cache !== null) {
+            return self::$cache;
+        }
+
+        $definitions = [
+            // Basis-Zugriff
+            new PermissionDefinition(
+                key: self::ADMIN_ACCESS,
+                group: 'Basis-Zugriff',
+                label: 'Zugriff auf den internen Verwaltungsbereich',
+                hint: 'Grundrecht fuer den Zugang zum internen Dashboard und allen freigegebenen Verwaltungsfunktionen.',
+            ),
+
+            // Genehmigungen
+            new PermissionDefinition(
+                key: 'permits.manage',
+                group: 'Genehmigungen',
+                label: 'Vollzugriff auf Genehmigungen (Sammelrecht)',
+                hint: 'Umfasst alle Genehmigungsrechte inkl. Ansehen, Ausstellen, Sperren, Drucken und Exportieren.',
+                impliedKeys: [
+                    'permits.view',
+                    'permits.create',
+                    'permits.suspend',
+                    'permits.print',
+                    'permits.export.active',
+                    'permits.export.future',
+                    'permits.export.active_future',
+                    'permits.export.expired',
+                    'permits.export.all',
+                ],
+            ),
+            new PermissionDefinition(
+                key: 'permits.view',
+                group: 'Genehmigungen',
+                label: 'Alle Genehmigungen ansehen',
+                hint: 'Erlaubt die Suche und Einsicht bestehender Einfahrgenehmigungen.',
+            ),
+            new PermissionDefinition(
+                key: 'permits.create',
+                group: 'Genehmigungen',
+                label: 'Genehmigungen manuell ausstellen',
+                hint: 'Erlaubt das manuelle Anlegen neuer Genehmigungen fuer Parzellen und Besucher.',
+            ),
+            new PermissionDefinition(
+                key: 'permits.suspend',
+                group: 'Genehmigungen',
+                label: 'Genehmigungen sperren und entsperren',
+                hint: 'Erlaubt das voruebergehende oder dauerhafte Sperren sowie Reaktivieren von Genehmigungen.',
+            ),
+            new PermissionDefinition(
+                key: 'permits.print',
+                group: 'Genehmigungen',
+                label: 'Genehmigungen drucken und als PDF speichern',
+                hint: 'Erlaubt den Abruf druckfaehiger PDF-Ausweise mit QR-Code.',
+            ),
+            new PermissionDefinition(
+                key: 'permits.export.active',
+                group: 'Genehmigungen',
+                label: 'Export: Aktive Genehmigungen',
+                hint: 'Erlaubt den Export aktuell gueltiger Genehmigungen.',
+            ),
+            new PermissionDefinition(
+                key: 'permits.export.future',
+                group: 'Genehmigungen',
+                label: 'Export: Zukuenftige Genehmigungen',
+                hint: 'Erlaubt den Export geplanter, zukuenftig gueltiger Genehmigungen.',
+            ),
+            new PermissionDefinition(
+                key: 'permits.export.active_future',
+                group: 'Genehmigungen',
+                label: 'Export: Aktive und zukuenftige Genehmigungen',
+                hint: 'Erlaubt den kombinierten Export aktueller und zukuenftiger Genehmigungen.',
+            ),
+            new PermissionDefinition(
+                key: 'permits.export.expired',
+                group: 'Genehmigungen',
+                label: 'Export: Abgelaufene Genehmigungen',
+                hint: 'Erlaubt den Export bereits abgelaufener Genehmigungen.',
+            ),
+            new PermissionDefinition(
+                key: 'permits.export.all',
+                group: 'Genehmigungen',
+                label: 'Export: Alle Genehmigungen (ohne Zeitfilter)',
+                hint: 'Erlaubt den vollstaendigen Export aller Genehmigungen unabhaengig vom Zeitraum.',
+            ),
+
+            // Vorlagen
+            new PermissionDefinition(
+                key: 'template.manage',
+                group: 'Vorlagen',
+                label: 'Alle Ausstellungsvorlagen nutzen (Sammelrecht)',
+                hint: 'Schaltet alle Standard-, Dauerkarten- und Spezialvorlagen fuer die Ausstellung frei.',
+                impliedKeys: [
+                    'template.std_7',
+                    'template.std_14',
+                    'template.std_30',
+                    'template.perm_3',
+                    'template.perm_6',
+                    'template.perm_9',
+                    'template.perm_12',
+                    'template.custom_std',
+                    'template.custom_perm',
+                    'template.std_klause',
+                ],
+            ),
+            new PermissionDefinition(
+                key: 'template.std_7',
+                group: 'Vorlagen',
+                label: 'Vorlage: Ausnahme 7 Tage',
+                hint: 'Erlaubt die Auswahl der 7-Tage-Ausnahmevorlage.',
+            ),
+            new PermissionDefinition(
+                key: 'template.std_14',
+                group: 'Vorlagen',
+                label: 'Vorlage: Ausnahme 14 Tage',
+                hint: 'Erlaubt die Auswahl der 14-Tage-Ausnahmevorlage.',
+            ),
+            new PermissionDefinition(
+                key: 'template.std_30',
+                group: 'Vorlagen',
+                label: 'Vorlage: Ausnahme 30 Tage',
+                hint: 'Erlaubt die Auswahl der 30-Tage-Ausnahmevorlage.',
+            ),
+            new PermissionDefinition(
+                key: 'template.perm_3',
+                group: 'Vorlagen',
+                label: 'Vorlage: Dauerkarte 1 Quartal',
+                hint: 'Erlaubt die Auswahl der Dauerkarte fuer 1 Quartal (3 Monate).',
+            ),
+            new PermissionDefinition(
+                key: 'template.perm_6',
+                group: 'Vorlagen',
+                label: 'Vorlage: Dauerkarte 2 Quartale',
+                hint: 'Erlaubt die Auswahl der Dauerkarte fuer 2 Quartale (6 Monate).',
+            ),
+            new PermissionDefinition(
+                key: 'template.perm_9',
+                group: 'Vorlagen',
+                label: 'Vorlage: Dauerkarte 3 Quartale',
+                hint: 'Erlaubt die Auswahl der Dauerkarte fuer 3 Quartale (9 Monate).',
+            ),
+            new PermissionDefinition(
+                key: 'template.perm_12',
+                group: 'Vorlagen',
+                label: 'Vorlage: Dauerkarte 4 Quartale',
+                hint: 'Erlaubt die Auswahl der Dauerkarte fuer 4 Quartale (12 Monate).',
+            ),
+            new PermissionDefinition(
+                key: 'template.custom_std',
+                group: 'Vorlagen',
+                label: 'Vorlage: Spezialzeitraum Standard',
+                hint: 'Erlaubt frei definierbare Zeitraeume fuer Standard-Genehmigungen.',
+            ),
+            new PermissionDefinition(
+                key: 'template.custom_perm',
+                group: 'Vorlagen',
+                label: 'Vorlage: Spezialzeitraum Dauerkarte',
+                hint: 'Erlaubt frei definierbare Zeitraeume fuer Dauerkarten.',
+            ),
+            new PermissionDefinition(
+                key: 'template.std_klause',
+                group: 'Vorlagen',
+                label: 'Vorlage: Spezialzeitraum Klause',
+                hint: 'Erlaubt die Ausstellung spezieller Genehmigungen fuer die Klause.',
+            ),
+
+            // Gutscheine
+            new PermissionDefinition(
+                key: 'vouchers.manage',
+                group: 'Gutscheine',
+                label: 'Vollzugriff auf Gutscheine (Sammelrecht)',
+                hint: 'Umfasst das Ansehen, Erstellen, Aktivieren/Deaktivieren und Loeschen von Gutscheinen.',
+                impliedKeys: [
+                    'vouchers.view',
+                    'vouchers.create',
+                    'vouchers.suspend',
+                    'vouchers.delete',
+                ],
+            ),
+            new PermissionDefinition(
+                key: 'vouchers.view',
+                group: 'Gutscheine',
+                label: 'Gutschein-Uebersicht ansehen',
+                hint: 'Erlaubt die Einsicht aller vorhandenen Gutscheincodes und Einloesungen.',
+            ),
+            new PermissionDefinition(
+                key: 'vouchers.create',
+                group: 'Gutscheine',
+                label: 'Neue Gutscheine erzeugen',
+                hint: 'Erlaubt das Anlegen neuer Wert- oder Einmalgutscheine.',
+            ),
+            new PermissionDefinition(
+                key: 'vouchers.suspend',
+                group: 'Gutscheine',
+                label: 'Gutscheine aktivieren und deaktivieren',
+                hint: 'Erlaubt das Sperren oder Freigeben bestehender Gutscheine.',
+            ),
+            new PermissionDefinition(
+                key: 'vouchers.delete',
+                group: 'Gutscheine',
+                label: 'Gutscheine unwiderruflich loeschen',
+                hint: 'Erlaubt das endgueltige Entfernen nicht benoetigter Gutscheine.',
+            ),
+
+            // Finanzen
+            new PermissionDefinition(
+                key: 'finance.manage',
+                group: 'Finanzen',
+                label: 'Vollzugriff auf Finanzen (Sammelrecht)',
+                hint: 'Umfasst Zahlungsuebersicht, Bestaetigungen, Kontoauszugs-Importe, Mollie und Kassen-Exporte.',
+                impliedKeys: [
+                    'finance.view',
+                    'finance.mark_paid',
+                    'finance.bank_import',
+                    'finance.camt_import',
+                    'finance.mollie.manage',
+                    'finance.export',
+                ],
+            ),
+            new PermissionDefinition(
+                key: 'finance.view',
+                group: 'Finanzen',
+                label: 'Zahlungsuebersicht ansehen',
+                hint: 'Erlaubt die Einsicht offener und bezahlter Gebuehren.',
+            ),
+            new PermissionDefinition(
+                key: 'finance.mark_paid',
+                group: 'Finanzen',
+                label: 'Zahlungen manuell bestaetigen',
+                hint: 'Erlaubt das manuelle Verbuchen eingegangener Bar- oder Ueberweisungszahlungen.',
+            ),
+            new PermissionDefinition(
+                key: 'finance.bank_import',
+                group: 'Finanzen',
+                label: 'Kontoauszuege importieren (CSV)',
+                hint: 'Erlaubt den CSV-Import von Bankumsaetzen zum automatischen Zahlungsabgleich.',
+            ),
+            new PermissionDefinition(
+                key: 'finance.camt_import',
+                group: 'Finanzen',
+                label: 'Bankumsaetze importieren (CAMT / Berliner Sparkasse)',
+                hint: 'Erlaubt den strukturierten CAMT-XML-Import von Kontoauszuegen.',
+            ),
+            new PermissionDefinition(
+                key: 'finance.mollie.manage',
+                group: 'Finanzen',
+                label: 'Online-Zahlungen (Mollie) verwalten',
+                hint: 'Erlaubt die Verwaltung von Mollie-Zahlungsstatus, Rueckerstattungen und Abgleichen.',
+            ),
+            new PermissionDefinition(
+                key: 'finance.export',
+                group: 'Finanzen',
+                label: 'Finanzdaten fuer die Kasse exportieren',
+                hint: 'Erlaubt den Export von Einnahmen- und Zahlungslisten fuer die Buchhaltung.',
+            ),
+
+            // Statistiken
+            new PermissionDefinition(
+                key: 'stats.view',
+                group: 'Statistiken',
+                label: 'Statistiken ansehen',
+                hint: 'Erlaubt den Zugriff auf allgemeine Kennzahlen und Auswertungen.',
+            ),
+            new PermissionDefinition(
+                key: 'stats.charts',
+                group: 'Statistiken',
+                label: 'Wachstums-Diagramme ansehen',
+                hint: 'Zeigt zeitliche Verlaeufe und Diagramme (schliesst stats.view mit ein).',
+                impliedKeys: ['stats.view'],
+            ),
+            new PermissionDefinition(
+                key: 'stats.ranking',
+                group: 'Statistiken',
+                label: 'Parzellen-Auswertung (Ranking) ansehen',
+                hint: 'Zeigt Auswertungen pro Parzelle (schliesst stats.view mit ein).',
+                impliedKeys: ['stats.view'],
+            ),
+
+            // Datenschutz
+            new PermissionDefinition(
+                key: 'privacy.finance.view',
+                group: 'Datenschutz',
+                label: 'Betraege und Umsaetze unverschleiert anzeigen',
+                hint: 'Ohne dieses Recht werden sensible Finanzsummen in Uebersichten maskiert.',
+            ),
+            new PermissionDefinition(
+                key: 'privacy.emails.view',
+                group: 'Datenschutz',
+                label: 'E-Mail-Adressen im Klartext anzeigen',
+                hint: 'Ohne dieses Recht werden E-Mail-Adressen von Antragstellern gekuerzt dargestellt.',
+            ),
+
+            // Verwaltung
+            new PermissionDefinition(
+                key: self::SYSTEM_USERS_MANAGE,
+                group: 'Verwaltung',
+                label: 'Benutzerkonten verwalten (inkl. Direktrechte)',
+                hint: 'Erlaubt das Anlegen, Bearbeiten und Deaktivieren von Konten sowie Zuweisen von Direktrechten.',
+                impliedKeys: [self::ADMIN_ACCESS],
+            ),
+            new PermissionDefinition(
+                key: self::SYSTEM_ROLES_MANAGE,
+                group: 'Verwaltung',
+                label: 'Rollen und Rechte verwalten',
+                hint: 'Erlaubt das Erstellen und Bearbeiten von Rollen innerhalb der eigenen Berechtigungen.',
+                impliedKeys: [self::ADMIN_ACCESS],
+            ),
+
+            // System
+            new PermissionDefinition(
+                key: self::SYSTEM_MANAGE,
+                group: 'System',
+                label: 'Vollzugriff auf Systemfunktionen (Sammelrecht)',
+                hint: 'Umfasst alle Systemrechte ausser der Einsicht in Superadmin-Audit-Eintraege.',
+                impliedKeys: [
+                    self::ADMIN_ACCESS,
+                    self::SYSTEM_USERS_MANAGE,
+                    self::SYSTEM_ROLES_MANAGE,
+                    'system.settings.manage',
+                    'system.logs.view',
+                    'system.audit.view',
+                    'system.backup.manage',
+                    'system.maintenance.execute',
+                    'system.update.execute',
+                ],
+            ),
+            new PermissionDefinition(
+                key: 'system.settings.manage',
+                group: 'System',
+                label: 'Vereinseinstellungen und Fristen bearbeiten',
+                hint: 'Erlaubt Aenderungen an Vereinsdaten, Gebuehren, Fristen und E-Mail-Vorlagen.',
+            ),
+            new PermissionDefinition(
+                key: 'system.logs.view',
+                group: 'System',
+                label: 'E-Mail- und Systemprotokolle ansehen',
+                hint: 'Erlaubt die Einsicht in technische Versand- und Systemprotokolle.',
+            ),
+            new PermissionDefinition(
+                key: 'system.audit.view',
+                group: 'System',
+                label: 'Aenderungsprotokoll (Audit-Log) ansehen',
+                hint: 'Erlaubt die Einsicht nachvollziehbarer Aenderungen an Daten und Rechten.',
+            ),
+            new PermissionDefinition(
+                key: self::SYSTEM_AUDIT_VIEW_SUPERADMIN,
+                group: 'System',
+                label: 'Superadmin-Eintraege im Audit-Log sichtbar machen',
+                hint: 'Wird weder durch system.manage noch durch den Platzhalter * vererbt. Vergabe nur durch Superadmin.',
+                assignableByNonSuperadmin: false,
+            ),
+            new PermissionDefinition(
+                key: 'system.backup.manage',
+                group: 'System',
+                label: 'Sicherungen erstellen und wiederherstellen',
+                hint: 'Erlaubt das Erzeugen, Herunterladen und Einspielen von Datenbanksicherungen.',
+            ),
+            new PermissionDefinition(
+                key: 'system.maintenance.execute',
+                group: 'System',
+                label: 'Wartungsarbeiten und Aufgaben ausfuehren',
+                hint: 'Erlaubt Wartungslaeufe wie Cache-Bereinigung oder Bereinigungsaufgaben.',
+            ),
+            new PermissionDefinition(
+                key: 'system.update.execute',
+                group: 'System',
+                label: 'System-Aktualisierungen durchfuehren',
+                hint: 'Erlaubt das Anwenden von System- und Datenbank-Aktualisierungen.',
+            ),
+        ];
+
+        $indexed = [];
+        foreach ($definitions as $definition) {
+            $indexed[$definition->key] = $definition;
+        }
+
+        self::$cache = $indexed;
+
+        return self::$cache;
+    }
+
+    /**
+     * @return array<string, list<PermissionDefinition>>
+     */
+    public static function grouped(): array
+    {
+        $grouped = [];
+        foreach (self::all() as $definition) {
+            $grouped[$definition->group][] = $definition;
+        }
+
+        return $grouped;
+    }
+
+    public static function has(string $key): bool
+    {
+        return isset(self::all()[$key]);
+    }
+
+    public static function get(string $key): ?PermissionDefinition
+    {
+        return self::all()[$key] ?? null;
+    }
+
+    /**
+     * @param list<string> $keys
+     *
+     * @return list<string>
+     */
+    public static function filterValid(array $keys, bool $allowWildcard = false): array
+    {
+        $seen = [];
+        $result = [];
+
+        foreach ($keys as $key) {
+            $trimmed = trim($key);
+            if ($trimmed === '' || isset($seen[$trimmed])) {
+                continue;
+            }
+
+            if ($trimmed === self::WILDCARD) {
+                if ($allowWildcard) {
+                    $seen[$trimmed] = true;
+                    $result[] = $trimmed;
+                }
+                continue;
+            }
+
+            if (self::has($trimmed)) {
+                $seen[$trimmed] = true;
+                $result[] = $trimmed;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return list<array{id: string, name: string, description: string, isSystem: bool, permissions: list<string>}>
+     */
+    public static function defaultRoles(): array
+    {
+        return [
+            [
+                'id' => self::ROLE_ADMIN_ID,
+                'name' => 'Administrator',
+                'description' => 'Vollzugriff auf alle Verwaltungsfunktionen (ohne automatische Einsicht in Superadmin-Audit-Eintraege).',
+                'isSystem' => true,
+                'permissions' => [self::WILDCARD],
+            ],
+            [
+                'id' => self::ROLE_FINANCE_ID,
+                'name' => 'Finanzen',
+                'description' => 'Zahlungspruefung, Kassen-Exporte, Gutscheine, Statistiken und Genehmigungsverwaltung.',
+                'isSystem' => true,
+                'permissions' => [
+                    self::ADMIN_ACCESS,
+                    'finance.export',
+                    'finance.mark_paid',
+                    'finance.view',
+                    'permits.create',
+                    'permits.print',
+                    'permits.suspend',
+                    'permits.view',
+                    'privacy.emails.view',
+                    'privacy.finance.view',
+                    'stats.charts',
+                    'stats.ranking',
+                    'stats.view',
+                    'template.custom_perm',
+                    'template.custom_std',
+                    'template.manage',
+                    'template.perm_12',
+                    'template.perm_3',
+                    'template.perm_6',
+                    'template.perm_9',
+                    'template.std_14',
+                    'template.std_30',
+                    'template.std_7',
+                    'vouchers.create',
+                    'vouchers.delete',
+                    'vouchers.suspend',
+                    'vouchers.view',
+                    'permits.export.active',
+                    'permits.export.future',
+                    'permits.export.expired',
+                    'permits.export.active_future',
+                    'permits.export.all',
+                ],
+            ],
+            [
+                'id' => self::ROLE_SUPPORT_ID,
+                'name' => 'Sachbearbeitung',
+                'description' => 'Ausstellung und Druck von Genehmigungen, Gutscheinpflege sowie Einsicht in Zahlungen und Protokolle.',
+                'isSystem' => true,
+                'permissions' => [
+                    self::ADMIN_ACCESS,
+                    'finance.view',
+                    'permits.create',
+                    'permits.print',
+                    'permits.view',
+                    'privacy.emails.view',
+                    'system.logs.view',
+                    'template.custom_perm',
+                    'template.custom_std',
+                    'template.manage',
+                    'template.perm_12',
+                    'template.perm_3',
+                    'template.perm_6',
+                    'template.perm_9',
+                    'template.std_14',
+                    'template.std_30',
+                    'template.std_7',
+                    'vouchers.create',
+                    'vouchers.suspend',
+                    'vouchers.view',
+                    'permits.export.active',
+                    'permits.export.future',
+                    'permits.export.active_future',
+                ],
+            ],
+            [
+                'id' => self::ROLE_INSPECTOR_ID,
+                'name' => 'Pruefer vor Ort',
+                'description' => 'Lesezugriff auf Genehmigungen zur Kontrolle auf dem Vereinsgelaende.',
+                'isSystem' => true,
+                'permissions' => [
+                    self::ADMIN_ACCESS,
+                    'permits.view',
+                ],
+            ],
+        ];
+    }
+}

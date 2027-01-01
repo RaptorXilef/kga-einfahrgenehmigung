@@ -1,0 +1,229 @@
+{% extends 'base.html.twig' %}
+
+{% block body_class %}has-app-shell{% endblock %}
+
+{% block shell %}
+  {% set current_route = app.request is not null ? app.request.attributes.get('_route', '') : '' %}
+  {% set raw_theme = app.request is not null ? app.request.cookies.get('app_theme', 'system') : 'system' %}
+  {% set active_theme = raw_theme in ['light', 'dark', 'system'] ? raw_theme : 'system' %}
+  {% set is_sidebar_collapsed = app.request is not null and app.request.cookies.get('app_sidebar_collapsed', '0') == '1' %}
+  {% set can_manage_users = is_granted('system.users.manage') %}
+  {% set can_manage_roles = is_granted('system.roles.manage') %}
+  {% set show_admin_group = can_manage_users or can_manage_roles %}
+  {% set user_avatar_url = app.user is not null and app.user.avatarPath is not null
+    ? path('app_avatar_show', {scope: 'user', id: app.user.id})
+    : '/assets/img/icons/user.webp' %}
+
+  <div
+    class="app-shell"
+    data-app-shell
+    data-sidebar-collapsed="{{ is_sidebar_collapsed ? 'true' : 'false' }}"
+    data-sidebar-open="false"
+  >
+    <div class="app-sidebar-backdrop" data-sidebar-backdrop hidden></div>
+
+    <aside id="app-sidebar" class="app-sidebar" aria-label="Hauptnavigation">
+      <div class="sidebar-header">
+        <a href="{{ path('app_dashboard') }}" class="sidebar-brand">
+          <img
+            src="/assets/img/logo/kga.webp"
+            alt=""
+            class="sidebar-brand-logo"
+            width="32"
+            height="32"
+          >
+          <span class="sidebar-brand-text">KGA Verwaltung</span>
+        </a>
+        <button
+          type="button"
+          class="btn-icon sidebar-mobile-close"
+          data-sidebar-close
+          aria-label="Navigation schliessen"
+        >
+          <span aria-hidden="true">X</span>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Bereiche">
+        <div class="nav-group">
+          <p class="nav-group-label">Uebersicht</p>
+          <ul class="nav-list">
+            <li>
+              <a
+                href="{{ path('app_dashboard') }}"
+                class="nav-link{{ current_route == 'app_dashboard' ? ' is-active' : '' }}"
+                {% if current_route == 'app_dashboard' %}aria-current="page"{% endif %}
+                title="Startseite"
+              >
+                <span class="nav-link-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M3 10.5L12 3l9 7.5" />
+                    <path d="M5 9.5V20h14V9.5" />
+                  </svg>
+                </span>
+                <span class="nav-link-label">Startseite</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        {% if show_admin_group %}
+          <div class="nav-group">
+            <p class="nav-group-label">Verwaltung</p>
+            <ul class="nav-list">
+              {% if can_manage_users %}
+                <li>
+                  <a
+                    href="{{ path('app_users_index') }}"
+                    class="nav-link{{ current_route starts with 'app_users' ? ' is-active' : '' }}"
+                    {% if current_route starts with 'app_users' %}aria-current="page"{% endif %}
+                    title="Benutzer"
+                  >
+                    <span class="nav-link-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="9" cy="8" r="3.5" />
+                        <path d="M2.5 19.5c0-3.2 2.9-5.5 6.5-5.5s6.5 2.3 6.5 5.5" />
+                        <circle cx="17.5" cy="9.5" r="2.5" />
+                        <path d="M16 14.5c2.7.2 5.5 1.8 5.5 5" />
+                      </svg>
+                    </span>
+                    <span class="nav-link-label">Benutzer</span>
+                  </a>
+                </li>
+              {% endif %}
+
+              {% if can_manage_roles %}
+                <li>
+                  <a
+                    href="{{ path('app_roles_index') }}"
+                    class="nav-link{{ current_route starts with 'app_roles' ? ' is-active' : '' }}"
+                    {% if current_route starts with 'app_roles' %}aria-current="page"{% endif %}
+                    title="Rollen und Rechte"
+                  >
+                    <span class="nav-link-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" />
+                        <path d="M9.5 12l1.8 1.8 3.7-3.8" />
+                      </svg>
+                    </span>
+                    <span class="nav-link-label">Rollen &amp; Rechte</span>
+                  </a>
+                </li>
+              {% endif %}
+            </ul>
+          </div>
+        {% endif %}
+      </nav>
+
+      <div class="sidebar-footer">
+        <a
+          href="{{ path('app_profile') }}"
+          class="nav-link{{ current_route starts with 'app_profile' ? ' is-active' : '' }}"
+          {% if current_route starts with 'app_profile' %}aria-current="page"{% endif %}
+          title="Mein Profil"
+        >
+          <span class="nav-link-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 20c0-3.8 3.6-6.5 8-6.5s8 2.7 8 6.5" />
+            </svg>
+          </span>
+          <span class="nav-link-label">Mein Profil</span>
+        </a>
+      </div>
+    </aside>
+
+    <div class="app-shell-main">
+      <header class="app-topbar">
+        <div class="topbar-left">
+          <button
+            type="button"
+            class="btn-icon topbar-mobile-menu"
+            data-sidebar-mobile-toggle
+            aria-expanded="false"
+            aria-controls="app-sidebar"
+            aria-label="Navigation oeffnen"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="btn-icon topbar-collapse-btn"
+            data-sidebar-collapse-toggle
+            aria-expanded="{{ is_sidebar_collapsed ? 'false' : 'true' }}"
+            aria-controls="app-sidebar"
+            aria-label="Seitenleiste ein- oder ausklappen"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M9 4v16" />
+            </svg>
+          </button>
+
+          <span class="topbar-section-label">{% block topbar_title %}Verwaltung{% endblock %}</span>
+        </div>
+
+        <div class="topbar-right">
+          <div class="theme-switcher" role="group" aria-label="Farbschema waehlen" data-theme-switcher>
+            <button
+              type="button"
+              class="theme-switch-btn{{ active_theme == 'light' ? ' is-active' : '' }}"
+              data-theme-choice="light"
+              aria-pressed="{{ active_theme == 'light' ? 'true' : 'false' }}"
+            >
+              Hell
+            </button>
+            <button
+              type="button"
+              class="theme-switch-btn{{ active_theme == 'dark' ? ' is-active' : '' }}"
+              data-theme-choice="dark"
+              aria-pressed="{{ active_theme == 'dark' ? 'true' : 'false' }}"
+            >
+              Dunkel
+            </button>
+            <button
+              type="button"
+              class="theme-switch-btn{{ active_theme == 'system' ? ' is-active' : '' }}"
+              data-theme-choice="system"
+              aria-pressed="{{ active_theme == 'system' ? 'true' : 'false' }}"
+            >
+              Auto
+            </button>
+          </div>
+
+          {% if app.user is not null %}
+            <a href="{{ path('app_profile') }}" class="user-badge" title="Mein Profil oeffnen">
+              <span class="sr-only">Mein Profil oeffnen: </span>
+              <img
+                src="{{ user_avatar_url }}"
+                alt=""
+                class="avatar-img avatar-img-sm"
+                width="32"
+                height="32"
+              >
+              <span class="user-badge-meta">
+                <span class="user-badge-name">{{ app.user.username }}</span>
+                <span class="user-badge-role">{{ app.user.roleName }}</span>
+              </span>
+            </a>
+
+            <form method="post" action="{{ path('app_logout') }}" class="topbar-logout-form">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+              <button type="submit" class="btn btn-secondary btn-sm">Abmelden</button>
+            </form>
+          {% endif %}
+        </div>
+      </header>
+
+      <main id="main-content" class="app-content">
+        <div class="app-content-inner">
+          {{ include('_partials/_flashes.html.twig', {flashes: app.flashes}, with_context: false) }}
+          {% block content %}{% endblock %}
+        </div>
+      </main>
+    </div>
+  </div>
+{% endblock %}

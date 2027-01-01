@@ -4,9 +4,17 @@ Zentrale Dokumentationsuebersicht fuer den Clean-Room-Neubau der **KGA Einfahrge
 
 ## Struktur
 
-- [URL-Uebersicht](./url-uebersicht.md) - Alle oeffentlichen, administrativen und technischen Routen inkl. Legacy-Kompatibilitaet (`/check?code=...`)
-- [Benutzerhandbuch](./benutzerhandbuch/README.md) - Leitfaeden fuer Paechter, Vorstand, Finanzen, Sachbearbeitung und Pruefer vor Ort
-- [Entwickler-Dokumentation](./entwickler/README.md) - Architektur, Quality-Gates, Tests, Migrationen und Shared-Webhosting-/VServer-Deployment
-- [Projekt-Ueberblick & Architektur](./todo/00-projekt-ueberblick.md) - Single-Association-Architektur, Sicherheits-, Datenschutz- und Cutover-Ziele
-- [Roadmap & 3-Teile-Workflow](./todo/04-roadmap-und-workflow.md) - Phasenplan `0B` bis `8`
+- [URL-Uebersicht](./url-uebersicht.md) - Alle aktiven Routen (abgeglichen mit `debug:router`) sowie Ziel- und Legacy-Kompatibilitaetsrouten (`/check?code=...`)
+- [Rollen- und Berechtigungsgruppen](./rollen-und-berechtigungsgruppen.md) - Vollstaendige Permission Registry (`PermissionCatalog`, 49 Schluessel), 4 Systemrollen und Anti-Lockout-Invarianten
+- [Benutzerhandbuch](./benutzerhandbuch/README.md) - Leitfaeden fuer Verwaltung, Vorstand, Finanzen, Sachbearbeitung, Pruefer vor Ort und Paechter
+  - [01 - Erste Schritte und Anmeldung](./benutzerhandbuch/01-erste-schritte-und-login.md)
+  - [02 - Benutzer, Rollen und Berechtigungen](./benutzerhandbuch/02-benutzer-rollen-und-berechtigungen.md)
+- [Entwickler-Dokumentation](./entwickler/README.md) - Architektur, Sicherheit, Frontend/CSP, Quality-Gates, Migrationen und Shared-Webhosting-/VServer-Deployment
+  - [01 - Architektur und Vertical Slices](./entwickler/01-architektur-und-slices.md)
+  - [03 - Sicherheit, Authentifizierung und Verschluesselung](./entwickler/03-sicherheit-authentifizierung-und-verschluesselung.md)
+  - [04 - Frontend, Styling, Barrierefreiheit und CSP](./entwickler/04-frontend-styling-und-csp.md)
+  - [05 - Entwicklung, Tests, Migrationen und Deployment](./entwickler/05-entwicklung-tests-migrationen-und-deployment.md)
+- [Projekt-Ueberblick & Architektur](./todo/00-projekt-ueberblick.md) - Single-Association-Architektur, Zahlungsarten, Audit-Log, Backups, Paechter-Zugang und Cutover-Ziele
+- [Roadmap & 3-Teile-Workflow](./todo/04-roadmap-und-workflow.md) - Phasenplan `0A` bis `8` inkl. Split `1A`/`1B`
+- [Phasenprotokoll Phase 1](./todo/phasen/phase-01.md) - Fortschritt und append-only Umsetzungsprotokoll fuer Phase 1A / 1B
 - [Terminal-Regeln](./antigravity-terminal-rules.md) - Allow-/Deny-Regeln fuer lokale und Agent-Terminals

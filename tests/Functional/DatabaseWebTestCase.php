@@ -40,10 +40,12 @@ abstract class DatabaseWebTestCase extends WebTestCase
 
         $this->resetDatabase($this->entityManager);
 
-        if (static::getContainer()->has('cache.app')) {
-            $cache = static::getContainer()->get('cache.app');
-            if ($cache instanceof CacheItemPoolInterface) {
-                $cache->clear();
+        foreach (['cache.app', 'cache.rate_limiter'] as $cacheServiceId) {
+            if (static::getContainer()->has($cacheServiceId)) {
+                $cache = static::getContainer()->get($cacheServiceId);
+                if ($cache instanceof CacheItemPoolInterface) {
+                    $cache->clear();
+                }
             }
         }
     }

@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Performance;
 
+use App\Identity\Domain\PermissionCatalog;
+use App\Identity\Domain\Username;
+use App\Identity\Infrastructure\Persistence\Entity\RoleEntity;
+use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
+use App\Identity\Infrastructure\Security\SecurityUser;
 use App\Tests\Functional\DatabaseWebTestCase;
 use App\Tests\Support\Doctrine\SqlQueryCounter;
+use Symfony\Component\Uid\Uuid;
 
 final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
 {
@@ -43,5 +49,117 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         $counter->stop();
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
         self::assertLessThanOrEqual(2, $counter->getCount());
+    }
+
+    public function testIdentityAdminViewsHaveZeroNPlusOneScalingDelta(): void
+    {
+        $now = $this->clock->now();
+        $roles = [];
+        foreach (PermissionCatalog::defaultRoles() as $roleData) {
+            $role = new RoleEntity(
+                id: $roleData['id'],
+                name: $roleData['name'],
+                description: $roleData['description'],
+                permissions: $roleData['permissions'],
+                isSystem: $roleData['isSystem'],
+                now: $now,
+            );
+            $this->entityManager->persist($role);
+            $roles[$role->getId()] = $role;
+        }
+
+        $admin = $this->makeUser('nplus-admin', $roles[PermissionCatalog::ROLE_ADMIN_ID], true);
+        $user2 = $this->makeUser('nplus-user-2', $roles[PermissionCatalog::ROLE_INSPECTOR_ID], false);
+        $this->entityManager->persist($admin);
+        $this->entityManager->persist($user2);
+        $this->entityManager->flush();
+
+        $this->client->loginUser(SecurityUser::fromEntity($admin));
+        $this->client->disableReboot();
+
+        /** @var SqlQueryCounter $counter */
+        $counter = static::getContainer()->get(SqlQueryCounter::class);
+
+        // Baseline with 2 users and 4 roles.
+        $counter->start();
+        $this->client->request('GET', '/dashboard');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertLessThanOrEqual(6, $counter->getCount());
+
+        $counter->start();
+        $this->client->request('GET', '/profile');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertLessThanOrEqual(4, $counter->getCount());
+
+        $counter->start();
+        $this->client->request('GET', '/users');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $usersQueriesWith2 = $counter->getCount();
+        self::assertLessThanOrEqual(6, $usersQueriesWith2);
+
+        $counter->start();
+        $this->client->request('GET', '/roles');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $rolesQueriesWith4 = $counter->getCount();
+        self::assertLessThanOrEqual(4, $rolesQueriesWith4);
+
+        // Scale to 8 users and 10 roles -> query count delta MUST be 0!
+        for ($i = 1; $i <= 6; ++$i) {
+            $extraRole = new RoleEntity(
+                id: sprintf('role_extra_%02d', $i),
+                name: sprintf('Zusatzrolle %d', $i),
+                description: 'N+1 Guard Testrolle',
+                permissions: ['admin.access', 'permits.view'],
+                isSystem: false,
+                now: $now,
+            );
+            $this->entityManager->persist($extraRole);
+
+            $extraUser = $this->makeUser(sprintf('nplus-extra-%d', $i), $extraRole, false);
+            $this->entityManager->persist($extraUser);
+        }
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $counter->start();
+        $this->client->request('GET', '/users');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame(
+            $usersQueriesWith2,
+            $counter->getCount(),
+            'Expected delta === 0 SQL queries on /users when scaling from 2 to 8 users.',
+        );
+
+        $counter->start();
+        $this->client->request('GET', '/roles');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame(
+            $rolesQueriesWith4,
+            $counter->getCount(),
+            'Expected delta === 0 SQL queries on /roles when scaling from 4 to 10 roles.',
+        );
+    }
+
+    private function makeUser(string $username, RoleEntity $role, bool $isSuperadmin): UserEntity
+    {
+        return new UserEntity(
+            id: Uuid::v4()->toRfc4122(),
+            username: $username,
+            usernameNormalized: Username::normalize($username),
+            email: $username.'@example.test',
+            passwordHash: '$2y$04$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234',
+            role: $role,
+            directPermissions: [],
+            isSuperadmin: $isSuperadmin,
+            isActive: true,
+            mustChangePassword: false,
+            now: $this->clock->now(),
+        );
     }
 }

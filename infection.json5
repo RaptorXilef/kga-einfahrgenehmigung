@@ -26,6 +26,6 @@
     "customPath": "bin/phpunit"
   },
   "testFramework": "phpunit",
-  "testFrameworkOptions": "--testsuite=Unit",
-  "initialTestsPhpOptions": "-d pcov.enabled=1 -d pcov.directory=src -d xdebug.mode=off"
+  "testFrameworkOptions": "--testsuite=Unit --do-not-cache-result",
+  "initialTestsPhpOptions": "-d pcov.enabled=1 -d pcov.directory=src -d xdebug.mode=off -d opcache.enable_cli=0"
 }

@@ -54,11 +54,6 @@ yarn.lock
 *.crt
 
 # Legacy Info-Only Build Artifacts (replaced by Vite 8 in v2)
-/public/assets/css/*
-/public/assets/js/*
-!/public/assets/css/.gitkeep
-!/public/assets/js/.gitkeep
-/public/assets/img/test/
 /public/dev/
 
 # Association-specific local documents, logos, and avatars (not committed to repo)

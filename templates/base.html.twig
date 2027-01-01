@@ -16,10 +16,12 @@
       {{ vite_entry_script_tags('app') }}
     {% endblock %}
   </head>
-  <body>
+  <body class="{% block body_class %}{% endblock %}">
     <a class="skip-link" href="#main-content">Zum Hauptinhalt springen</a>
-    <main id="main-content" class="app-main">
-      {% block body %}{% endblock %}
-    </main>
+    {% block shell %}
+      <main id="main-content" class="app-main">
+        {% block body %}{% endblock %}
+      </main>
+    {% endblock %}
   </body>
 </html>

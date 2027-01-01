@@ -1,0 +1,430 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Benutzerverwaltung - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}Benutzer{% endblock %}
+
+{% block content %}
+  {% set default_assignable_role_id = assignable_roles is not empty ? assignable_roles[0].id : '' %}
+
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Benutzerverwaltung</h1>
+      <p class="page-subtitle">Interne Mitarbeiterkonten, Rollen und zusaetzliche Direktrechte verwalten.</p>
+    </div>
+
+    {% if assignable_roles is not empty %}
+      <button
+        type="button"
+        class="btn btn-primary"
+        data-row-dialog-target="user-form-dialog"
+        data-row-action="{{ path('app_users_save') }}"
+        data-row-csrf="{{ csrf_token('user_save') }}"
+        data-row-text-title="Neuen Benutzer anlegen"
+        data-row-field-id=""
+        data-row-field-username=""
+        data-row-field-email=""
+        data-row-field-role_id="{{ default_assignable_role_id }}"
+        data-row-field-password=""
+        data-row-field-is_active="1"
+        data-row-field-must_change_password="0"
+        data-row-field-is_superadmin="0"
+        data-row-checks-direct_permissions=""
+        data-row-section-password="1"
+        data-row-submit-label="Benutzer anlegen"
+        data-row-submit-variant="primary"
+      >
+        Neuer Benutzer
+      </button>
+    {% endif %}
+  </header>
+
+  <section class="card toolbar-card" aria-label="Filter">
+    <form method="get" action="{{ path('app_users_index') }}" class="filter-bar">
+      <div class="form-field filter-field-grow">
+        <label for="users-filter-q" class="form-label">Suche</label>
+        <input
+          id="users-filter-q"
+          name="q"
+          type="search"
+          value="{{ filters.q }}"
+          class="form-input"
+          placeholder="Benutzername oder E-Mail"
+        >
+      </div>
+
+      <div class="form-field">
+        <label for="users-filter-role" class="form-label">Rolle</label>
+        <select id="users-filter-role" name="role" class="form-input">
+          <option value="">Alle Rollen</option>
+          {% for role in all_roles %}
+            <option value="{{ role.id }}"{% if filters.role == role.id %} selected{% endif %}>{{ role.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="users-filter-status" class="form-label">Status</label>
+        <select id="users-filter-status" name="status" class="form-input">
+          <option value="">Alle</option>
+          <option value="active"{% if filters.status == 'active' %} selected{% endif %}>Aktiv</option>
+          <option value="inactive"{% if filters.status == 'inactive' %} selected{% endif %}>Deaktiviert</option>
+        </select>
+      </div>
+
+      <div class="filter-actions">
+        <button type="submit" class="btn btn-primary">Filtern</button>
+        {% if filters.q != '' or filters.role != '' or filters.status != '' %}
+          <a href="{{ path('app_users_index') }}" class="btn btn-secondary">Zuruecksetzen</a>
+        {% endif %}
+      </div>
+    </form>
+  </section>
+
+  <section class="card table-card" aria-labelledby="users-table-heading">
+    <h2 id="users-table-heading" class="sr-only">Liste der Benutzerkonten</h2>
+
+    {% if user_rows is empty %}
+      <p class="empty-state">Keine Benutzerkonten fuer die gewaehlten Filter gefunden.</p>
+    {% else %}
+      <table class="responsive-table data-table">
+        <thead>
+          <tr>
+            <th scope="col">Benutzer</th>
+            <th scope="col">Rolle</th>
+            <th scope="col">Direktrechte</th>
+            <th scope="col">Status</th>
+            <th scope="col">Aktionen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in user_rows %}
+            {% set u = row.user %}
+            {% set u_avatar = u.avatarPath is not null
+              ? path('app_avatar_show', {scope: 'user', id: u.id})
+              : '/assets/img/icons/user.webp' %}
+            <tr>
+              <td data-label="Benutzer">
+                <div class="entity-cell">
+                  <img src="{{ u_avatar }}" alt="" class="avatar-img avatar-img-sm" width="32" height="32">
+                  <div class="entity-meta">
+                    <span class="entity-title">
+                      {{ u.username }}
+                      {% if row.isSelf %}
+                        <span class="badge badge-neutral">Ich</span>
+                      {% endif %}
+                      {% if u.isSuperadmin %}
+                        <span class="badge badge-info">Superadmin</span>
+                      {% endif %}
+                    </span>
+                    <span class="entity-sub">{{ u.email ?? 'Keine E-Mail' }}</span>
+                  </div>
+                </div>
+              </td>
+              <td data-label="Rolle">
+                <span class="badge badge-neutral">{{ u.role.name }}</span>
+              </td>
+              <td data-label="Direktrechte">
+                {% if u.directPermissions is empty %}
+                  <span class="text-muted">Keine</span>
+                {% else %}
+                  <span class="badge badge-info tabular-nums">+{{ u.directPermissions|length }} direkt</span>
+                {% endif %}
+              </td>
+              <td data-label="Status">
+                {% if u.isActive %}
+                  <span class="badge badge-success">Aktiv</span>
+                {% else %}
+                  <span class="badge badge-danger">Deaktiviert</span>
+                {% endif %}
+                {% if u.mustChangePassword %}
+                  <span class="badge badge-warning">Passwortwechsel</span>
+                {% endif %}
+              </td>
+              <td data-label="Aktionen">
+                <div class="row-actions">
+                  {% if row.canEdit %}
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      data-row-dialog-target="user-form-dialog"
+                      data-row-action="{{ path('app_users_save') }}"
+                      data-row-csrf="{{ csrf_token('user_save') }}"
+                      data-row-text-title="Benutzer bearbeiten"
+                      data-row-field-id="{{ u.id }}"
+                      data-row-field-username="{{ u.username }}"
+                      data-row-field-email="{{ u.email ?? '' }}"
+                      data-row-field-role_id="{{ u.role.id }}"
+                      data-row-field-password=""
+                      data-row-field-is_active="{{ u.isActive ? '1' : '0' }}"
+                      data-row-field-must_change_password="{{ u.mustChangePassword ? '1' : '0' }}"
+                      data-row-field-is_superadmin="{{ u.isSuperadmin ? '1' : '0' }}"
+                      data-row-checks-direct_permissions="{{ row.directPermissionsCsv }}"
+                      data-row-section-password="0"
+                      data-row-submit-label="Aenderungen speichern"
+                      data-row-submit-variant="primary"
+                    >
+                      Bearbeiten
+                    </button>
+
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      data-row-dialog-target="user-password-dialog"
+                      data-row-action="{{ path('app_users_password', {id: u.id}) }}"
+                      data-row-csrf="{{ csrf_token('user_password_' ~ u.id) }}"
+                      data-row-text-username="{{ u.username }}"
+                      data-row-field-new_password=""
+                      data-row-field-must_change_password="1"
+                    >
+                      Passwort
+                    </button>
+
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      data-row-dialog-target="user-avatar-dialog"
+                      data-row-action="{{ path('app_users_avatar', {id: u.id}) }}"
+                      data-row-csrf="{{ csrf_token('user_avatar_' ~ u.id) }}"
+                      data-row-text-username="{{ u.username }}"
+                      data-row-section-remove="{{ u.avatarPath is not null ? '1' : '0' }}"
+                    >
+                      Avatar
+                    </button>
+                  {% endif %}
+
+                  {% if row.canDelete %}
+                    <button
+                      type="button"
+                      class="btn btn-danger btn-sm"
+                      data-row-dialog-target="user-delete-dialog"
+                      data-row-action="{{ path('app_users_delete', {id: u.id}) }}"
+                      data-row-csrf="{{ csrf_token('user_delete_' ~ u.id) }}"
+                      data-row-text-username="{{ u.username }}"
+                    >
+                      Loeschen
+                    </button>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  </section>
+
+  <dialog id="user-form-dialog" class="app-dialog app-dialog-wide" aria-labelledby="user-form-dialog-title">
+    <form method="post" action="{{ path('app_users_save') }}" class="stack-form">
+      <div class="dialog-header">
+        <h2 id="user-form-dialog-title" class="dialog-title" data-dialog-text="title">Benutzer bearbeiten</h2>
+        <button type="button" class="btn-icon" data-dialog-close aria-label="Dialog schliessen"><span aria-hidden="true">X</span></button>
+      </div>
+
+      <input type="hidden" name="_token" value="{{ csrf_token('user_save') }}">
+      <input type="hidden" name="id" value="">
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label for="dialog-user-username" class="form-label">Benutzername</label>
+          <input
+            id="dialog-user-username"
+            name="username"
+            type="text"
+            class="form-input"
+            minlength="2"
+            maxlength="80"
+            required
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="dialog-user-email" class="form-label">E-Mail (optional)</label>
+          <input
+            id="dialog-user-email"
+            name="email"
+            type="email"
+            class="form-input"
+            maxlength="180"
+          >
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label for="dialog-user-role" class="form-label">Rolle</label>
+        <select id="dialog-user-role" name="role_id" class="form-input" required>
+          {% for role in assignable_roles %}
+            <option value="{{ role.id }}">{{ role.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field" data-dialog-section="password">
+        <label for="dialog-user-password" class="form-label">
+          Startpasswort (mindestens {{ min_password_length }} Zeichen)
+        </label>
+        <input
+          id="dialog-user-password"
+          name="password"
+          type="password"
+          class="form-input"
+          minlength="{{ min_password_length }}"
+          autocomplete="new-password"
+          required
+        >
+      </div>
+
+      <div class="checkbox-row-group">
+        <label class="checkbox-item">
+          <input type="checkbox" name="is_active" value="1" checked>
+          <span>Konto ist aktiv</span>
+        </label>
+
+        <label class="checkbox-item">
+          <input type="checkbox" name="must_change_password" value="1">
+          <span>Passwortwechsel bei naechster Anmeldung erzwingen</span>
+        </label>
+
+        {% if actor_is_superadmin %}
+          <label class="checkbox-item">
+            <input type="checkbox" name="is_superadmin" value="1">
+            <span>Superadmin-Status (Vollzugriff inkl. Superadmin-Audit)</span>
+          </label>
+        {% endif %}
+      </div>
+
+      <fieldset class="permission-fieldset">
+        <legend class="form-label">
+          Zusaetzliche Direktrechte (additiv zur Rolle)
+          {{ include('_partials/_info_tip.html.twig', {
+            id: 'tip-user-direct-permissions',
+            label: 'Hinweis zu Direktrechten',
+            text: 'Direktrechte erweitern die ausgewaehlte Rolle additiv fuer dieses einzelne Benutzerkonto.',
+          }, with_context: false) }}
+        </legend>
+
+        <div class="permission-grid">
+          {% for group_name, definitions in grantable_permission_groups %}
+            <div class="permission-group-card">
+              <h3 class="permission-group-title">{{ group_name }}</h3>
+              <div class="permission-list">
+                {% for definition in definitions %}
+                  <div class="permission-item">
+                    <label class="checkbox-item">
+                      <input type="checkbox" name="direct_permissions[]" value="{{ definition.key }}">
+                      <span>{{ definition.label }}</span>
+                    </label>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'tip-user-perm-' ~ definition.key|replace({'.': '-'}),
+                      label: 'Erklaerung zu ' ~ definition.label,
+                      text: definition.hint,
+                    }, with_context: false) }}
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </fieldset>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+        <button type="submit" class="btn btn-primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="user-password-dialog" class="app-dialog" aria-labelledby="user-password-dialog-title">
+    <form method="post" action="{{ path('app_users_index') }}" class="stack-form">
+      <div class="dialog-header">
+        <h2 id="user-password-dialog-title" class="dialog-title">Passwort zuruecksetzen</h2>
+        <button type="button" class="btn-icon" data-dialog-close aria-label="Dialog schliessen"><span aria-hidden="true">X</span></button>
+      </div>
+
+      <input type="hidden" name="_token" value="">
+
+      <p class="card-text">
+        Neues Passwort fuer <strong data-dialog-text="username"></strong> festlegen. Aktive Sitzungen des Kontos
+        werden sofort beendet.
+      </p>
+
+      <div class="form-field">
+        <label for="dialog-reset-password" class="form-label">
+          Neues Passwort (mindestens {{ min_password_length }} Zeichen)
+        </label>
+        <input
+          id="dialog-reset-password"
+          name="new_password"
+          type="password"
+          class="form-input"
+          minlength="{{ min_password_length }}"
+          autocomplete="new-password"
+          required
+        >
+      </div>
+
+      <label class="checkbox-item">
+        <input type="checkbox" name="must_change_password" value="1" checked>
+        <span>Passwortwechsel bei naechster Anmeldung erzwingen</span>
+      </label>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+        <button type="submit" class="btn btn-primary">Passwort setzen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="user-avatar-dialog" class="app-dialog" aria-labelledby="user-avatar-dialog-title">
+    <form method="post" action="{{ path('app_users_index') }}" enctype="multipart/form-data" class="stack-form">
+      <div class="dialog-header">
+        <h2 id="user-avatar-dialog-title" class="dialog-title">Benutzer-Avatar</h2>
+        <button type="button" class="btn-icon" data-dialog-close aria-label="Dialog schliessen"><span aria-hidden="true">X</span></button>
+      </div>
+
+      <input type="hidden" name="_token" value="">
+
+      <p class="card-text">
+        Avatar fuer <strong data-dialog-text="username"></strong> hochladen (PNG, JPG oder WebP, maximal 2 MB).
+      </p>
+
+      <div class="form-field">
+        <label for="dialog-user-avatar-file" class="form-label">Bilddatei</label>
+        <input
+          id="dialog-user-avatar-file"
+          name="avatar"
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          class="form-input"
+        >
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+        <span data-dialog-section="remove" hidden>
+          <button type="submit" name="remove" value="1" class="btn btn-danger">Entfernen</button>
+        </span>
+        <button type="submit" class="btn btn-primary">Hochladen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="user-delete-dialog" class="app-dialog" aria-labelledby="user-delete-dialog-title">
+    <form method="post" action="{{ path('app_users_index') }}" class="stack-form">
+      <div class="dialog-header">
+        <h2 id="user-delete-dialog-title" class="dialog-title">Benutzer loeschen</h2>
+        <button type="button" class="btn-icon" data-dialog-close aria-label="Dialog schliessen"><span aria-hidden="true">X</span></button>
+      </div>
+
+      <input type="hidden" name="_token" value="">
+
+      <p class="card-text">
+        Soll das Benutzerkonto <strong data-dialog-text="username"></strong> wirklich dauerhaft geloescht werden?
+      </p>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+        <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
+      </div>
+    </form>
+  </dialog>
+{% endblock %}

@@ -1,0 +1,265 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Rollen und Rechte - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}Rollen &amp; Rechte{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Rollen &amp; Rechte</h1>
+      <p class="page-subtitle">Funktionsrollen und feingranulare Berechtigungspakete verwalten.</p>
+    </div>
+
+    <button
+      type="button"
+      class="btn btn-primary"
+      data-row-dialog-target="role-form-dialog"
+      data-row-action="{{ path('app_roles_save') }}"
+      data-row-csrf="{{ csrf_token('role_save') }}"
+      data-row-text-title="Neue Rolle anlegen"
+      data-row-field-id=""
+      data-row-field-name=""
+      data-row-field-description=""
+      data-row-field-grant_wildcard="0"
+      data-row-checks-permissions=""
+      data-row-section-wildcard="0"
+      data-row-submit-label="Rolle anlegen"
+      data-row-submit-variant="primary"
+    >
+      Neue Rolle
+    </button>
+  </header>
+
+  <section class="card table-card" aria-labelledby="roles-table-heading">
+    <h2 id="roles-table-heading" class="sr-only">Liste der Rollen</h2>
+
+    {% if role_rows is empty %}
+      <p class="empty-state">Noch keine Rollen vorhanden.</p>
+    {% else %}
+      <table class="responsive-table data-table">
+        <thead>
+          <tr>
+            <th scope="col">Rolle</th>
+            <th scope="col">Benutzer</th>
+            <th scope="col">Berechtigungen</th>
+            <th scope="col">Aktionen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in role_rows %}
+            {% set r = row.role %}
+            {% set r_avatar = r.avatarPath is not null
+              ? path('app_avatar_show', {scope: 'role', id: r.id})
+              : '/assets/img/icons/shield.webp' %}
+            <tr>
+              <td data-label="Rolle">
+                <div class="entity-cell">
+                  <img src="{{ r_avatar }}" alt="" class="avatar-img avatar-img-sm" width="32" height="32">
+                  <div class="entity-meta">
+                    <span class="entity-title">
+                      {{ r.name }}
+                      {% if r.isSystem %}
+                        <span class="badge badge-neutral">Systemrolle</span>
+                      {% endif %}
+                    </span>
+                    <span class="entity-sub">{{ r.description ?? 'Keine Beschreibung' }}</span>
+                  </div>
+                </div>
+              </td>
+              <td data-label="Benutzer">
+                <span class="badge badge-neutral tabular-nums">{{ row.userCount }}</span>
+              </td>
+              <td data-label="Berechtigungen">
+                {% if row.hasWildcard %}
+                  <span class="badge badge-info">Vollzugriff (*)</span>
+                {% else %}
+                  <span class="badge badge-neutral tabular-nums">{{ r.permissions|length }} Rechte</span>
+                {% endif %}
+              </td>
+              <td data-label="Aktionen">
+                <div class="row-actions">
+                  {% if row.canEdit %}
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      data-row-dialog-target="role-form-dialog"
+                      data-row-action="{{ path('app_roles_save') }}"
+                      data-row-csrf="{{ csrf_token('role_save') }}"
+                      data-row-text-title="Rolle bearbeiten"
+                      data-row-field-id="{{ r.id }}"
+                      data-row-field-name="{{ r.name }}"
+                      data-row-field-description="{{ r.description ?? '' }}"
+                      data-row-field-grant_wildcard="{{ row.hasWildcard ? '1' : '0' }}"
+                      data-row-checks-permissions="{{ row.permissionsCsv }}"
+                      data-row-section-wildcard="{{ actor_is_superadmin and r.id == 'role_admin' ? '1' : '0' }}"
+                      data-row-submit-label="Aenderungen speichern"
+                      data-row-submit-variant="primary"
+                    >
+                      Bearbeiten
+                    </button>
+
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      data-row-dialog-target="role-avatar-dialog"
+                      data-row-action="{{ path('app_roles_avatar', {id: r.id}) }}"
+                      data-row-csrf="{{ csrf_token('role_avatar_' ~ r.id) }}"
+                      data-row-text-name="{{ r.name }}"
+                      data-row-section-remove="{{ r.avatarPath is not null ? '1' : '0' }}"
+                    >
+                      Symbol
+                    </button>
+                  {% endif %}
+
+                  {% if row.canDelete %}
+                    <button
+                      type="button"
+                      class="btn btn-danger btn-sm"
+                      data-row-dialog-target="role-delete-dialog"
+                      data-row-action="{{ path('app_roles_delete', {id: r.id}) }}"
+                      data-row-csrf="{{ csrf_token('role_delete_' ~ r.id) }}"
+                      data-row-text-name="{{ r.name }}"
+                    >
+                      Loeschen
+                    </button>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  </section>
+
+  <dialog id="role-form-dialog" class="app-dialog app-dialog-wide" aria-labelledby="role-form-dialog-title">
+    <form method="post" action="{{ path('app_roles_save') }}" class="stack-form">
+      <div class="dialog-header">
+        <h2 id="role-form-dialog-title" class="dialog-title" data-dialog-text="title">Rolle bearbeiten</h2>
+        <button type="button" class="btn-icon" data-dialog-close aria-label="Dialog schliessen"><span aria-hidden="true">X</span></button>
+      </div>
+
+      <input type="hidden" name="_token" value="{{ csrf_token('role_save') }}">
+      <input type="hidden" name="id" value="">
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label for="dialog-role-name" class="form-label">Rollenname</label>
+          <input
+            id="dialog-role-name"
+            name="name"
+            type="text"
+            class="form-input"
+            maxlength="100"
+            required
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="dialog-role-description" class="form-label">Kurzbeschreibung</label>
+          <input
+            id="dialog-role-description"
+            name="description"
+            type="text"
+            class="form-input"
+            maxlength="255"
+          >
+        </div>
+      </div>
+
+      {% if actor_is_superadmin %}
+        <div class="checkbox-row-group" data-dialog-section="wildcard" hidden>
+          <label class="checkbox-item">
+            <input type="checkbox" name="grant_wildcard" value="1">
+            <span>Vollzugriff-Platzhalter (*) fuer Administrator-Rolle beibehalten</span>
+          </label>
+        </div>
+      {% endif %}
+
+      <fieldset class="permission-fieldset">
+        <legend class="form-label">Berechtigungen</legend>
+        <div class="permission-grid">
+          {% for group_name, definitions in grantable_permission_groups %}
+            <div class="permission-group-card">
+              <h3 class="permission-group-title">{{ group_name }}</h3>
+              <div class="permission-list">
+                {% for definition in definitions %}
+                  <div class="permission-item">
+                    <label class="checkbox-item">
+                      <input type="checkbox" name="permissions[]" value="{{ definition.key }}">
+                      <span>{{ definition.label }}</span>
+                    </label>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'tip-role-perm-' ~ definition.key|replace({'.': '-'}),
+                      label: 'Erklaerung zu ' ~ definition.label,
+                      text: definition.hint,
+                    }, with_context: false) }}
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </fieldset>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+        <button type="submit" class="btn btn-primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="role-avatar-dialog" class="app-dialog" aria-labelledby="role-avatar-dialog-title">
+    <form method="post" action="{{ path('app_roles_index') }}" enctype="multipart/form-data" class="stack-form">
+      <div class="dialog-header">
+        <h2 id="role-avatar-dialog-title" class="dialog-title">Rollensymbol</h2>
+        <button type="button" class="btn-icon" data-dialog-close aria-label="Dialog schliessen"><span aria-hidden="true">X</span></button>
+      </div>
+
+      <input type="hidden" name="_token" value="">
+
+      <p class="card-text">
+        Symbol fuer Rolle <strong data-dialog-text="name"></strong> hochladen (PNG, JPG oder WebP, maximal 2 MB).
+      </p>
+
+      <div class="form-field">
+        <label for="dialog-role-avatar-file" class="form-label">Bilddatei</label>
+        <input
+          id="dialog-role-avatar-file"
+          name="avatar"
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          class="form-input"
+        >
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+        <span data-dialog-section="remove" hidden>
+          <button type="submit" name="remove" value="1" class="btn btn-danger">Entfernen</button>
+        </span>
+        <button type="submit" class="btn btn-primary">Hochladen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="role-delete-dialog" class="app-dialog" aria-labelledby="role-delete-dialog-title">
+    <form method="post" action="{{ path('app_roles_index') }}" class="stack-form">
+      <div class="dialog-header">
+        <h2 id="role-delete-dialog-title" class="dialog-title">Rolle loeschen</h2>
+        <button type="button" class="btn-icon" data-dialog-close aria-label="Dialog schliessen"><span aria-hidden="true">X</span></button>
+      </div>
+
+      <input type="hidden" name="_token" value="">
+
+      <p class="card-text">
+        Soll die Rolle <strong data-dialog-text="name"></strong> wirklich unwiderruflich geloescht werden?
+      </p>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+        <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
+      </div>
+    </form>
+  </dialog>
+{% endblock %}

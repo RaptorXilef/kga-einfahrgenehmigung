@@ -267,6 +267,7 @@ $smokeTests = [
     'tests/Functional/MigrationsSchemaSyncTest.php',
     'tests/Functional/SecurityHardeningTest.php',
     'tests/Functional/Performance/NPlusOneQueryGuardTest.php',
+    'tests/Functional/Identity/Phase1AWorkflowTest.php',
 ];
 
 /** @var list<array{name: string, cmd: list<string>}> $steps */

@@ -1,0 +1,13 @@
+{% if flashes is not empty %}
+  <div class="flash-stack" aria-live="polite">
+    {% for type, messages in flashes %}
+      {% set normalized_type = type in ['success', 'info', 'warning', 'danger'] ? type : 'info' %}
+      {% set role_attr = normalized_type in ['danger', 'warning'] ? 'alert' : 'status' %}
+      {% for message in messages %}
+        <div class="flash-banner flash-{{ normalized_type }}" role="{{ role_attr }}">
+          <p class="flash-text">{{ message }}</p>
+        </div>
+      {% endfor %}
+    {% endfor %}
+  </div>
+{% endif %}

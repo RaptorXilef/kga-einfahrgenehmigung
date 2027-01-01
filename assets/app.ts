@@ -2,11 +2,19 @@ import './styles/tokens.css';
 import './styles/app.css';
 import './styles/print.css';
 
+import { initAppShell } from './ui/app-shell.ts';
+import { initInfoTips } from './ui/info-tip.ts';
+import { initPasswordToggles } from './ui/password-toggle.ts';
 import { initSectionTabs } from './ui/section-tabs.ts';
 import { initTableRowDialogs } from './ui/table-row-dialogs.ts';
+import { initThemeSwitcher } from './ui/theme-switcher.ts';
 import { initUnsavedChangesGuard } from './ui/unsaved-changes.ts';
 
 function bootApplication(): void {
+  initAppShell();
+  initThemeSwitcher();
+  initPasswordToggles();
+  initInfoTips();
   initSectionTabs();
   initTableRowDialogs();
   initUnsavedChangesGuard();

@@ -2,7 +2,7 @@ import { test } from '@playwright/test';
 import { assertNoHorizontalOverflow, attachZeroErrorGuards, loadFixture, loginAs } from './helpers.ts';
 
 const PUBLIC_ROUTES: readonly string[] = ['/login'];
-const AUTHENTICATED_ROUTES: readonly string[] = [];
+const AUTHENTICATED_ROUTES: readonly string[] = ['/dashboard', '/profile', '/users', '/roles'];
 
 test.describe('Mobile 360px zero horizontal overflow guard', () => {
   test.use({ viewport: { width: 360, height: 800 } });

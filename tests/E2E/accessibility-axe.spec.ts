@@ -11,7 +11,7 @@ import {
 const AUDIT_THEMES: readonly ThemePreference[] = ['light', 'dark'];
 
 const PUBLIC_ROUTES: readonly string[] = ['/login'];
-const AUTHENTICATED_ROUTES: readonly string[] = [];
+const AUTHENTICATED_ROUTES: readonly string[] = ['/dashboard', '/profile', '/users', '/roles'];
 
 test.describe('WCAG 2.1 AA accessibility audit in Light and Dark Mode', () => {
   for (const theme of AUDIT_THEMES) {

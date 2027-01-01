@@ -106,6 +106,11 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
             '/reset-password',
             '/admin',
             '/account',
+            '/dashboard',
+            '/profile',
+            '/users',
+            '/roles',
+            '/avatars',
         ];
 
         foreach ($sensitivePrefixes as $prefix) {

@@ -99,4 +99,21 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
         self::assertGreaterThan(0, $scannedCount, 'Expected at least one Twig template to scan.');
         self::assertSame([], $violations, implode("\n", $violations));
     }
+
+    public function testProtectedRoutesFailClosedForAnonymousRequestsAndEnforceNoStoreHeaders(): void
+    {
+        foreach (['/dashboard', '/profile', '/users', '/roles', '/avatars/user/missing'] as $route) {
+            $this->client->request('GET', $route);
+            $response = $this->client->getResponse();
+            self::assertTrue(
+                $response->isRedirect(),
+                sprintf('Expected anonymous GET %s to redirect to /login, got %d.', $route, $response->getStatusCode()),
+            );
+            self::assertStringContainsString('/login', (string) $response->headers->get('Location'));
+            self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control', ''));
+        }
+
+        $this->client->request('GET', '/logout');
+        self::assertSame(405, $this->client->getResponse()->getStatusCode());
+    }
 }

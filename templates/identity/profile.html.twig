@@ -1,0 +1,251 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Mein Profil - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}Mein Profil{% endblock %}
+
+{% block content %}
+  {% set avatar_url = profile_user.avatarPath is not null
+    ? path('app_avatar_show', {scope: 'user', id: profile_user.id})
+    : '/assets/img/icons/user.webp' %}
+  {% set raw_theme = app.request is not null ? app.request.cookies.get('app_theme', 'system') : 'system' %}
+  {% set active_theme = raw_theme in ['light', 'dark', 'system'] ? raw_theme : 'system' %}
+
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Mein Profil</h1>
+      <p class="page-subtitle">Benutzername, Passwort, Profilbild und aktive Berechtigungen verwalten.</p>
+    </div>
+  </header>
+
+  {% if profile_user.mustChangePassword %}
+    <div class="flash-banner flash-warning section-gap" role="alert">
+      <p class="flash-text">
+        Fuer Ihr Konto ist ein Passwortwechsel erforderlich. Bitte legen Sie unten ein neues Passwort mit mindestens
+        {{ min_password_length }} Zeichen fest.
+      </p>
+    </div>
+  {% endif %}
+
+  <div class="profile-grid">
+    <section class="card panel-card" aria-labelledby="profile-account-heading">
+      <h2 id="profile-account-heading" class="card-title">Kontodaten</h2>
+      <form
+        method="post"
+        action="{{ path('app_profile_username') }}"
+        class="stack-form"
+        data-track-unsaved
+      >
+        <input type="hidden" name="_token" value="{{ csrf_token('profile_username') }}">
+
+        <div class="form-field">
+          <label for="profile-username" class="form-label">Benutzername</label>
+          <input
+            id="profile-username"
+            name="username"
+            type="text"
+            value="{{ profile_user.username }}"
+            class="form-input"
+            minlength="2"
+            maxlength="80"
+            required
+          >
+        </div>
+
+        <div class="form-field">
+          <span class="form-label">E-Mail-Adresse</span>
+          <p class="field-static-value">{{ profile_user.email ?? 'Keine E-Mail hinterlegt' }}</p>
+        </div>
+
+        <div class="form-field">
+          <span class="form-label">Zugewiesene Rolle</span>
+          <p class="field-static-value">
+            {{ profile_user.role.name }}
+            {% if profile_user.isSuperadmin %}
+              <span class="badge badge-info">Superadmin</span>
+            {% endif %}
+          </p>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Benutzername speichern</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card panel-card" aria-labelledby="profile-password-heading">
+      <h2 id="profile-password-heading" class="card-title">Passwort aendern</h2>
+      <form
+        method="post"
+        action="{{ path('app_profile_password') }}"
+        class="stack-form"
+        data-track-unsaved
+      >
+        <input type="hidden" name="_token" value="{{ csrf_token('profile_password') }}">
+
+        <div class="form-field">
+          <label for="profile-current-password" class="form-label">Aktuelles Passwort</label>
+          <div class="password-field">
+            <input
+              id="profile-current-password"
+              name="current_password"
+              type="password"
+              class="form-input password-input"
+              autocomplete="current-password"
+              required
+            >
+            <button
+              type="button"
+              class="btn btn-secondary password-toggle-btn"
+              data-password-toggle="profile-current-password"
+              aria-pressed="false"
+              aria-label="Aktuelles Passwort anzeigen"
+            >
+              Anzeigen
+            </button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="profile-new-password" class="form-label">Neues Passwort (mindestens {{ min_password_length }} Zeichen)</label>
+          <div class="password-field">
+            <input
+              id="profile-new-password"
+              name="new_password"
+              type="password"
+              class="form-input password-input"
+              autocomplete="new-password"
+              minlength="{{ min_password_length }}"
+              required
+            >
+            <button
+              type="button"
+              class="btn btn-secondary password-toggle-btn"
+              data-password-toggle="profile-new-password"
+              aria-pressed="false"
+              aria-label="Neues Passwort anzeigen"
+            >
+              Anzeigen
+            </button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="profile-confirm-password" class="form-label">Neues Passwort wiederholen</label>
+          <input
+            id="profile-confirm-password"
+            name="confirm_password"
+            type="password"
+            class="form-input"
+            autocomplete="new-password"
+            minlength="{{ min_password_length }}"
+            required
+          >
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Passwort aktualisieren</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card panel-card" aria-labelledby="profile-avatar-heading">
+      <h2 id="profile-avatar-heading" class="card-title">Profilbild</h2>
+      <div class="avatar-editor">
+        <img
+          src="{{ avatar_url }}"
+          alt="Aktuelles Profilbild von {{ profile_user.username }}"
+          class="avatar-img avatar-img-lg"
+          width="72"
+          height="72"
+        >
+        <p class="card-text">
+          Erlaubt sind Rasterbilder (PNG, JPG oder WebP, maximal 2 MB). Bilder werden serverseitig neu kodiert.
+        </p>
+      </div>
+
+      <form
+        method="post"
+        action="{{ path('app_profile_avatar') }}"
+        enctype="multipart/form-data"
+        class="stack-form"
+      >
+        <input type="hidden" name="_token" value="{{ csrf_token('profile_avatar') }}">
+
+        <div class="form-field">
+          <label for="profile-avatar-file" class="form-label">Neue Bilddatei auswaehlen</label>
+          <input
+            id="profile-avatar-file"
+            name="avatar"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            class="form-input"
+          >
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Profilbild speichern</button>
+          {% if profile_user.avatarPath is not null %}
+            <button type="submit" name="remove" value="1" class="btn btn-secondary">Profilbild entfernen</button>
+          {% endif %}
+        </div>
+      </form>
+    </section>
+
+    <section class="card panel-card" aria-labelledby="profile-theme-heading">
+      <h2 id="profile-theme-heading" class="card-title">Darstellung</h2>
+      <p class="card-text">
+        Waehlen Sie zwischen hellem Modus, dunklem Modus oder der automatischen System-Einstellung Ihres Geraets.
+      </p>
+      <div class="theme-switcher theme-switcher-inline" role="group" aria-label="Darstellung waehlen" data-theme-switcher>
+        <button
+          type="button"
+          class="theme-switch-btn{{ active_theme == 'light' ? ' is-active' : '' }}"
+          data-theme-choice="light"
+          aria-pressed="{{ active_theme == 'light' ? 'true' : 'false' }}"
+        >
+          Hell
+        </button>
+        <button
+          type="button"
+          class="theme-switch-btn{{ active_theme == 'dark' ? ' is-active' : '' }}"
+          data-theme-choice="dark"
+          aria-pressed="{{ active_theme == 'dark' ? 'true' : 'false' }}"
+        >
+          Dunkel
+        </button>
+        <button
+          type="button"
+          class="theme-switch-btn{{ active_theme == 'system' ? ' is-active' : '' }}"
+          data-theme-choice="system"
+          aria-pressed="{{ active_theme == 'system' ? 'true' : 'false' }}"
+        >
+          System
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <section class="card panel-card section-gap" aria-labelledby="profile-permissions-heading">
+    <h2 id="profile-permissions-heading" class="card-title">Aktive Berechtigungen</h2>
+    <p class="card-text">
+      Kombination aus Ihrer Rolle ({{ profile_user.role.name }}) und eventuell direkt zugewiesenen Einzelrechten.
+    </p>
+
+    {% if grouped_effective_permissions is empty %}
+      <p class="card-text">Keine erweiterten Einzelberechtigungen zugewiesen.</p>
+    {% else %}
+      <div class="permission-readonly-grid">
+        {% for group_name, definitions in grouped_effective_permissions %}
+          <div class="permission-group-card">
+            <h3 class="permission-group-title">{{ group_name }}</h3>
+            <ul class="permission-readonly-list">
+              {% for definition in definitions %}
+                <li>{{ definition.label }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}
