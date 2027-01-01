@@ -13,6 +13,7 @@ Zentrale Dokumentationsuebersicht fuer den Clean-Room-Neubau der **KGA Einfahrge
   - [04 - Protokoll und Nachvollziehbarkeit (Audit-Log)](./benutzerhandbuch/04-protokoll-und-nachvollziehbarkeit.md)
   - [05 - Oeffentlicher Antrag, Pruefung und PDF-Download](./benutzerhandbuch/05-oeffentlicher-antrag-pruefung-und-pdf.md)
   - [06 - Genehmigungsverwaltung und Schnellsuche](./benutzerhandbuch/06-genehmigungsverwaltung-und-schnellsuche.md)
+  - [07 - Gutscheine verwalten und einloesen](./benutzerhandbuch/07-gutscheine-verwalten-und-einloesen.md)
 - [Entwickler-Dokumentation](./entwickler/README.md) - Architektur, Sicherheit, Frontend/CSP, Quality-Gates, Migrationen und Shared-Webhosting-/VServer-Deployment
   - [01 - Architektur und Vertical Slices](./entwickler/01-architektur-und-slices.md)
   - [02 - Domain-Rechenkern und Datenmodell](./entwickler/02-domain-rechenkern-und-datenmodell.md)
@@ -24,4 +25,5 @@ Zentrale Dokumentationsuebersicht fuer den Clean-Room-Neubau der **KGA Einfahrge
 - [Phasenprotokoll Phase 1](./todo/phasen/phase-01.md) - Fortschritt und append-only Umsetzungsprotokoll fuer Phase 1A / 1B
 - [Phasenprotokoll Phase 2](./todo/phasen/phase-02.md) - Fortschritt und append-only Umsetzungsprotokoll fuer Phase 2A / 2B
 - [Phasenprotokoll Phase 3](./todo/phasen/phase-03.md) - Fortschritt und append-only Umsetzungsprotokoll fuer Phase 3A / 3B / 3C
+- [Phasenprotokoll Phase 4](./todo/phasen/phase-04.md) - Fortschritt und append-only Umsetzungsprotokoll fuer Phase 4A / 4B
 - [Terminal-Regeln](./antigravity-terminal-rules.md) - Allow-/Deny-Regeln fuer lokale und Agent-Terminals

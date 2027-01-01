@@ -10,11 +10,12 @@ Dieses Verzeichnis enthaelt die lebende Benutzerdokumentation fuer Paechter, Vor
 - [04 - Protokoll und Nachvollziehbarkeit (Audit-Log)](./04-protokoll-und-nachvollziehbarkeit.md) - System -> Protokoll (`/system/audit-log`), automatisch protokollierte Sicherheits- und Verwaltungsereignisse, Filter nach Aktion/Akteur-Typ/Rollen-Momentaufnahme/Zeitraum, JSON-Details und gezieltes Einblenden von Superadmin-Eintraegen
 - [05 - Oeffentlicher Antrag, Pruefung und PDF-Download](./05-oeffentlicher-antrag-pruefung-und-pdf.md) - Oeffentliches Antragsformular (`/`) und Website-Einbettung (`/embed`), Fahrzeugtypen (`PKW`/`LKW`/`Carsharing`), Live-Preisvorschau, Double-Opt-In-Bestaetigung (`/verify` -> `/permit/confirmation`), A4-PDF-Download (`/permit/pdf`) und QR-Pruefung vor Ort (`/check?code=...`)
 - [06 - Genehmigungsverwaltung und Schnellsuche](./06-genehmigungsverwaltung-und-schnellsuche.md) - Admin-Verwaltung (`/permits`), bidirektionale `POST`-Schnellsuche **Kennzeichen <-> Parzelle** ohne PII in der URL (`/dashboard` und `/permits/lookup`), Sitzungssuche (`/permits/search`), manuelle Anlage (`/permits/create`), Detailansicht (`/permits/{id}`), Zahlungen, Sperren, PDF-Ausweis sowie Step-Up-geschuetztes Stornieren und DSGVO-Anonymisieren
+- [07 - Gutscheine verwalten und einloesen](./07-gutscheine-verwalten-und-einloesen.md) - Einloesung im oeffentlichen Formular (`/` und `/embed`) mit Live-Rabattvorschau und automatischer Befreiung bei `0,00 EUR`, Admin-Verwaltung (`/vouchers`, `/vouchers/create`, `/vouchers/{id}/edit`), Stapel-Erstellung (`1..50`), Aktivieren/Deaktivieren und Step-Up-geschuetztes Loeschen
 - [Rollen- und Berechtigungsmatrix (Referenz)](../rollen-und-berechtigungsgruppen.md) - Vollstaendiges Verzeichnis aller 49 Berechtigungsschluessel und Standardrollen
 
 ## Geplante Kapitel (folgende Phasen)
 
-1. Zahlung (Ueberweisung mit Bank-Import, optional PayPal, optional Mollie) und Gutscheine
+1. Zahlung (Ueberweisung mit Bank-Import, optional PayPal, optional Mollie)
 2. Paechter-Verlauf per Magic-Link oder optionalem Paechter-Konto (`/history`)
 3. Erweiterte Verwaltung (Exporte, Backups, Wartung & Updates)
 

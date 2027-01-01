@@ -15,6 +15,9 @@
       <li>Zeitraum: {{ valid_from }} bis {{ valid_until }}</li>
       <li>Parzelle: {{ plot_number }}</li>
       <li>Gebuehr: {{ price_formatted }}</li>
+      {% if voucher_code is defined and voucher_code is not null and discount_cents is defined and discount_cents > 0 %}
+        <li>Gutschein: {{ voucher_code }} (Rabatt: -{{ discount_formatted }}, regulaer: {{ base_price_formatted }})</li>
+      {% endif %}
     </ul>
     <p>
       <strong>Direktlink zur Bestaetigung:</strong><br>

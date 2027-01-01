@@ -39,6 +39,15 @@
           <dt>Kennzeichen</dt>
           <dd>{{ license_plate }}</dd>
         </div>
+        {% if voucher_code is not null %}
+          <div class="meta-row">
+            <dt>Gutschein</dt>
+            <dd class="tabular-nums">
+              {{ voucher_code }}
+              {% if discount_cents > 0 %}(-{{ discount_formatted }}, regulaer {{ base_price_formatted }}){% endif %}
+            </dd>
+          </div>
+        {% endif %}
         <div class="meta-row">
           <dt>Gebuehr</dt>
           <dd class="tabular-nums">{{ price_formatted }} ({{ payment_status_label }})</dd>

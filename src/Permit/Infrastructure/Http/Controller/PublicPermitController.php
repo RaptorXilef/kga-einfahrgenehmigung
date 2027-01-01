@@ -8,6 +8,8 @@ use App\Contracts\Audit\AuditActor;
 use App\Contracts\Audit\AuditEntry;
 use App\Contracts\Audit\AuditLoggerInterface;
 use App\Contracts\Crypto\BlindIndexInterface;
+use App\Contracts\Voucher\VoucherCheckoutPortInterface;
+use App\Contracts\Voucher\VoucherQuoteRequest;
 use App\Permit\Application\OpeningHoursDisplayFormatter;
 use App\Permit\Application\PublicPermitVerificationService;
 use App\Permit\Domain\BotProtectionPolicy;
@@ -26,6 +28,7 @@ use App\Permit\Infrastructure\Persistence\Repository\PermitRepository;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\EmailAddress;
 use App\SharedKernel\Domain\LicensePlate;
+use App\SharedKernel\Domain\MoneyCents;
 use App\SharedKernel\Domain\PlotNumber;
 use App\SharedKernel\Domain\Time\AppTimezone;
 use Psr\Cache\CacheItemPoolInterface;
@@ -62,6 +65,7 @@ final class PublicPermitController extends AbstractController
         private readonly PermitRepository $permitRepository,
         private readonly BlindIndexInterface $blindIndex,
         private readonly PublicPermitVerificationService $verificationService,
+        private readonly VoucherCheckoutPortInterface $voucherCheckout,
         private readonly AuditLoggerInterface $auditLogger,
         private readonly ClockInterface $clock,
         #[Autowire(service: 'limiter.permit_submit')]
@@ -134,7 +138,32 @@ final class PublicPermitController extends AbstractController
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }
 
-        $price = $this->financialCalculator->basePrice($template, $vehicleType);
+        $basePrice = $this->financialCalculator->basePrice($template, $vehicleType);
+        $rawVoucherCode = is_string($payload['voucher_code'] ?? null) ? trim($payload['voucher_code']) : '';
+
+        $discountCents = 0;
+        $finalPrice = $basePrice;
+        $voucherCode = null;
+        $voucherValid = null;
+        $voucherLabel = null;
+        $voucherMessage = null;
+
+        if ($rawVoucherCode !== '') {
+            $quote = $this->voucherCheckout->previewQuote(new VoucherQuoteRequest(
+                code: $rawVoucherCode,
+                templateKey: $template->key,
+                basePriceCents: $basePrice->cents(),
+                referenceDate: $this->clock->now(),
+            ));
+            $voucherValid = $quote->isValid;
+            $voucherCode = $quote->normalizedCode;
+            $discountCents = $quote->discountCents;
+            $finalPrice = MoneyCents::fromCents($quote->finalPriceCents);
+            $voucherLabel = $quote->discountLabel;
+            $voucherMessage = $quote->isValid ? $quote->discountLabel : $quote->errorMessage;
+        }
+
+        $discountFormatted = MoneyCents::fromCents($discountCents)->toEuroFormatted();
         $blocks = $this->openingHoursResolver->openingHoursForDateRange($validFrom, $validUntil);
         $holidays = $this->openingHoursResolver->holidaysInRange($validFrom, $validUntil);
 
@@ -146,8 +175,18 @@ final class PublicPermitController extends AbstractController
             'vehicleTypeLabel' => $vehicleType->label(),
             'showsCompany' => $vehicleType->showsCompany(),
             'requiresLicensePlate' => $vehicleType->requiresLicensePlate(),
-            'priceCents' => $price->cents(),
-            'priceFormatted' => $price->toEuroFormatted(),
+            'basePriceCents' => $basePrice->cents(),
+            'basePriceFormatted' => $basePrice->toEuroFormatted(),
+            'discountCents' => $discountCents,
+            'discountFormatted' => $discountFormatted,
+            'finalPriceCents' => $finalPrice->cents(),
+            'finalPriceFormatted' => $finalPrice->toEuroFormatted(),
+            'priceCents' => $finalPrice->cents(),
+            'priceFormatted' => $finalPrice->toEuroFormatted(),
+            'voucherCode' => $voucherCode,
+            'voucherValid' => $voucherValid,
+            'voucherLabel' => $voucherLabel,
+            'voucherMessage' => $voucherMessage,
             'validFrom' => $validFrom->format('Y-m-d'),
             'validUntil' => $validUntil->format('Y-m-d'),
             'validFromFormatted' => $validFrom->format('d.m.Y'),
@@ -228,6 +267,7 @@ final class PublicPermitController extends AbstractController
             'company' => '',
             'license_plate' => '',
             'plot_number' => '',
+            'voucher_code' => '',
             'agree_agb' => false,
             'agree_privacy' => false,
             'agree_order' => false,
@@ -251,6 +291,7 @@ final class PublicPermitController extends AbstractController
                 'company' => trim($post->getString('company', '')),
                 'license_plate' => trim($post->getString('license_plate', '')),
                 'plot_number' => trim($post->getString('plot_number', '')),
+                'voucher_code' => trim($post->getString('voucher_code', '')),
                 'agree_agb' => $post->getBoolean('agree_agb'),
                 'agree_privacy' => $post->getBoolean('agree_privacy'),
                 'agree_order' => $post->getBoolean('agree_order'),
@@ -287,7 +328,27 @@ final class PublicPermitController extends AbstractController
             $previewEnd = $previewStart;
         }
 
-        $previewPrice = $this->financialCalculator->basePrice($selectedTemplate, $selectedVehicle);
+        $previewBasePrice = $this->financialCalculator->basePrice($selectedTemplate, $selectedVehicle);
+        $previewFinalPrice = $previewBasePrice;
+        $previewDiscountCents = 0;
+        $previewVoucherLabel = null;
+        $previewVoucherValid = null;
+        $previewVoucherMessage = null;
+
+        if ($formData['voucher_code'] !== '') {
+            $previewQuote = $this->voucherCheckout->previewQuote(new VoucherQuoteRequest(
+                code: $formData['voucher_code'],
+                templateKey: $selectedTemplate->key,
+                basePriceCents: $previewBasePrice->cents(),
+                referenceDate: $this->clock->now(),
+            ));
+            $previewVoucherValid = $previewQuote->isValid;
+            $previewDiscountCents = $previewQuote->discountCents;
+            $previewFinalPrice = MoneyCents::fromCents($previewQuote->finalPriceCents);
+            $previewVoucherLabel = $previewQuote->discountLabel;
+            $previewVoucherMessage = $previewQuote->isValid ? $previewQuote->discountLabel : $previewQuote->errorMessage;
+        }
+
         $previewBlocks = $this->openingHoursResolver->openingHoursForDateRange($previewStart, $previewEnd);
         $previewHolidays = $this->openingHoursResolver->holidaysInRange($previewStart, $previewEnd);
 
@@ -312,7 +373,13 @@ final class PublicPermitController extends AbstractController
             'preview' => [
                 'template_label' => $selectedTemplate->label,
                 'vehicle_label' => $selectedVehicle->label(),
-                'price_formatted' => $previewPrice->toEuroFormatted(),
+                'base_price_formatted' => $previewBasePrice->toEuroFormatted(),
+                'discount_cents' => $previewDiscountCents,
+                'discount_formatted' => MoneyCents::fromCents($previewDiscountCents)->toEuroFormatted(),
+                'price_formatted' => $previewFinalPrice->toEuroFormatted(),
+                'voucher_label' => $previewVoucherLabel,
+                'voucher_valid' => $previewVoucherValid,
+                'voucher_message' => $previewVoucherMessage,
                 'valid_from_formatted' => $previewStart->format('d.m.Y'),
                 'valid_until_formatted' => $previewEnd->format('d.m.Y'),
                 'opening_hours' => $this->openingHoursFormatter->formatBlocks($previewBlocks),
@@ -563,6 +630,27 @@ final class PublicPermitController extends AbstractController
             }
         }
 
+        $rawVoucherCode = is_string($formData['voucher_code'] ?? null) ? trim($formData['voucher_code']) : '';
+        $validatedVoucherCode = null;
+        if ($rawVoucherCode !== '') {
+            $voucherTemplate = $this->templateCatalog->get($templateKey);
+            $basePrice = $this->financialCalculator->basePrice($voucherTemplate, $vehicleType);
+            $voucherQuote = $this->voucherCheckout->previewQuote(new VoucherQuoteRequest(
+                code: $rawVoucherCode,
+                templateKey: $voucherTemplate->key,
+                basePriceCents: $basePrice->cents(),
+                referenceDate: $this->clock->now(),
+            ));
+            if (!$voucherQuote->isValid) {
+                return [
+                    'redirect' => false,
+                    'errors' => [$voucherQuote->errorMessage ?? 'Der eingegebene Gutscheincode ist ungueltig.'],
+                    'statusCode' => Response::HTTP_UNPROCESSABLE_ENTITY,
+                ];
+            }
+            $validatedVoucherCode = $voucherQuote->normalizedCode;
+        }
+
         $purposeKey = is_string($formData['purpose'] ?? null) ? $formData['purpose'] : 'privat';
         $purposeLabel = self::PURPOSES[$purposeKey] ?? 'Privat';
 
@@ -587,6 +675,7 @@ final class PublicPermitController extends AbstractController
                 'garden_order' => true,
             ],
             baseUrl: $request->getSchemeAndHttpHost(),
+            voucherCode: $validatedVoucherCode,
         );
 
         return [

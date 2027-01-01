@@ -305,6 +305,9 @@ final class AdminPermitController extends AbstractController
             'price_formatted' => $canViewFinance
                 ? MoneyCents::fromCents($permit->getPriceCents())->toEuroFormatted()
                 : '***',
+            'discount_formatted' => $canViewFinance
+                ? MoneyCents::fromCents($permit->getDiscountCents())->toEuroFormatted()
+                : '***',
             'can_edit' => $canEdit,
             'can_update_payment' => $canUpdatePayment,
             'can_mark_paid' => $canUpdatePayment && !$permit->getPaymentStatus()->isSettled(),

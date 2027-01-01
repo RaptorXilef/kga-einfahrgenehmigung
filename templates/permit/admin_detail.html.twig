@@ -164,6 +164,15 @@
           <dt>Gebuehr</dt>
           <dd class="tabular-nums">{{ price_formatted }}</dd>
         </div>
+        {% if permit.voucherCode is not null %}
+          <div class="meta-row">
+            <dt>Gutschein / Rabatt</dt>
+            <dd class="tabular-nums">
+              {{ permit.voucherCode }}
+              {% if permit.discountCents > 0 %}(-{{ discount_formatted }}){% endif %}
+            </dd>
+          </div>
+        {% endif %}
         <div class="meta-row">
           <dt>Zahlungsstatus</dt>
           <dd>{{ permit.paymentStatus.label }}</dd>

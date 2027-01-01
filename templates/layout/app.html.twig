@@ -10,6 +10,9 @@
   {% set can_view_permits = is_granted('permits.view') %}
   {% set can_create_permits = is_granted('permits.create') %}
   {% set show_permits_group = can_view_permits or can_create_permits %}
+  {% set can_view_vouchers = is_granted('vouchers.view') %}
+  {% set can_create_vouchers = is_granted('vouchers.create') %}
+  {% set show_vouchers_group = can_view_vouchers or can_create_vouchers %}
   {% set can_manage_users = is_granted('system.users.manage') %}
   {% set can_manage_roles = is_granted('system.roles.manage') %}
   {% set can_view_audit = is_granted('system.audit.view') %}
@@ -129,6 +132,52 @@
                       </svg>
                     </span>
                     <span class="nav-link-label">Neu anlegen</span>
+                  </a>
+                </li>
+              {% endif %}
+            </ul>
+          </div>
+        {% endif %}
+
+        {% if show_vouchers_group %}
+          <div class="nav-group">
+            <p class="nav-group-label">Gutscheine</p>
+            <ul class="nav-list">
+              {% if can_view_vouchers %}
+                <li>
+                  <a
+                    href="{{ path('app_vouchers_index') }}"
+                    class="nav-link{{ current_route in ['app_vouchers_index', 'app_vouchers_edit'] ? ' is-active' : '' }}"
+                    {% if current_route in ['app_vouchers_index', 'app_vouchers_edit'] %}aria-current="page"{% endif %}
+                    title="Alle Gutscheine"
+                  >
+                    <span class="nav-link-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M4 7h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4V7z" />
+                        <path d="M12 7v12" />
+                      </svg>
+                    </span>
+                    <span class="nav-link-label">Alle Gutscheine</span>
+                  </a>
+                </li>
+              {% endif %}
+
+              {% if can_create_vouchers %}
+                <li>
+                  <a
+                    href="{{ path('app_vouchers_create') }}"
+                    class="nav-link{{ current_route == 'app_vouchers_create' ? ' is-active' : '' }}"
+                    {% if current_route == 'app_vouchers_create' %}aria-current="page"{% endif %}
+                    title="Neuer Gutschein"
+                  >
+                    <span class="nav-link-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 8v8" />
+                        <path d="M8 12h8" />
+                      </svg>
+                    </span>
+                    <span class="nav-link-label">Neuer Gutschein</span>
                   </a>
                 </li>
               {% endif %}

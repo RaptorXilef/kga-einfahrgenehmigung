@@ -392,6 +392,44 @@ $insertPermitStmt->execute([
     ':updated_at' => $nowUtc,
 ]);
 
+// Seed 2 realistic vouchers so /vouchers renders populated rows and / live voucher preview can be verified in E2E.
+$insertVoucherStmt = $pdo->prepare(
+    'INSERT INTO vouchers (id, code, discount_type, discount_value, max_uses, used_count, valid_from, valid_until, allowed_template_key, is_active, note, created_by_user_id, created_at, updated_at) '
+    .'VALUES (:id, :code, :discount_type, :discount_value, :max_uses, :used_count, :valid_from, :valid_until, :allowed_template_key, :is_active, :note, :created_by_user_id, :created_at, :updated_at)',
+);
+$insertVoucherStmt->execute([
+    ':id' => '00000000-0000-4000-8000-000000000301',
+    ':code' => 'KGA-TEST-50',
+    ':discount_type' => 'percent',
+    ':discount_value' => 50,
+    ':max_uses' => 25,
+    ':used_count' => 2,
+    ':valid_from' => null,
+    ':valid_until' => null,
+    ':allowed_template_key' => null,
+    ':is_active' => 1,
+    ':note' => 'E2E 50 Prozent Rabattgutschein',
+    ':created_by_user_id' => '00000000-0000-4000-8000-000000000011',
+    ':created_at' => $nowUtc,
+    ':updated_at' => $nowUtc,
+]);
+$insertVoucherStmt->execute([
+    ':id' => '00000000-0000-4000-8000-000000000302',
+    ':code' => 'KGA-FREE-100',
+    ':discount_type' => 'free',
+    ':discount_value' => 0,
+    ':max_uses' => 10,
+    ':used_count' => 0,
+    ':valid_from' => null,
+    ':valid_until' => null,
+    ':allowed_template_key' => 'std_7',
+    ':is_active' => 1,
+    ':note' => 'E2E Freigutschein 7 Tage',
+    ':created_by_user_id' => '00000000-0000-4000-8000-000000000011',
+    ':created_at' => $nowUtc,
+    ':updated_at' => $nowUtc,
+]);
+
 $fixture = [
     'adminEmail' => $adminEmail,
     'adminPassword' => $adminPassword,
@@ -432,6 +470,10 @@ $fixture = [
         'sharingCode' => 'E2E3C002',
         'suspendedCode' => 'E2E3C003',
         'suspendedPlate' => 'BAR-XY 99',
+    ],
+    'vouchers' => [
+        'percentCode' => 'KGA-TEST-50',
+        'freeCode' => 'KGA-FREE-100',
     ],
     'userEmail' => $userEmail,
     'userPassword' => $userPassword,

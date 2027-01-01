@@ -8,6 +8,9 @@ use App\Contracts\Audit\AuditActor;
 use App\Contracts\Audit\AuditEntry;
 use App\Contracts\Audit\AuditLoggerInterface;
 use App\Contracts\Crypto\BlindIndexInterface;
+use App\Contracts\Voucher\VoucherCheckoutPortInterface;
+use App\Contracts\Voucher\VoucherQuoteRequest;
+use App\Contracts\Voucher\VoucherRedemptionException;
 use App\Permit\Domain\PermitBlindIndexContext;
 use App\Permit\Domain\PermitCodeGenerator;
 use App\Permit\Domain\PermitFinancialCalculator;
@@ -21,6 +24,7 @@ use App\Permit\Infrastructure\Persistence\Repository\PermitRepository;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\EmailAddress;
 use App\SharedKernel\Domain\LicensePlate;
+use App\SharedKernel\Domain\MoneyCents;
 use App\SharedKernel\Domain\PermitCode;
 use App\SharedKernel\Domain\PlotNumber;
 use App\SharedKernel\Domain\Time\AppTimezone;
@@ -35,7 +39,6 @@ use Twig\Environment;
 final readonly class PublicPermitVerificationService
 {
     private const int VERIFICATION_TTL_MINUTES = 30;
-    private const int VERIFIED_RETENTION_HOURS = 24;
 
     public function __construct(
         private PendingPermitVerificationRepository $verificationRepository,
@@ -45,6 +48,7 @@ final readonly class PublicPermitVerificationService
         private PermitTemplateCatalog $templateCatalog,
         private PermitFinancialCalculator $financialCalculator,
         private PermitCodeGenerator $codeGenerator,
+        private VoucherCheckoutPortInterface $voucherCheckout,
         private ClockInterface $clock,
         private MailerInterface $mailer,
         private Environment $twig,
@@ -76,10 +80,30 @@ final readonly class PublicPermitVerificationService
         PlotNumber $plotNumber,
         array $agreements,
         string $baseUrl,
+        ?string $voucherCode = null,
     ): PendingPermitVerificationEntity {
         $now = $this->clock->now();
         $template = $this->templateCatalog->get($templateKey);
-        $price = $this->financialCalculator->basePrice($template, $vehicleType);
+        $basePrice = $this->financialCalculator->basePrice($template, $vehicleType);
+        $finalPrice = $basePrice;
+        $discountCents = 0;
+        $normalizedVoucherCode = null;
+        $voucherLabel = null;
+
+        if ($voucherCode !== null && trim($voucherCode) !== '') {
+            $quote = $this->voucherCheckout->previewQuote(new VoucherQuoteRequest(
+                code: $voucherCode,
+                templateKey: $template->key,
+                basePriceCents: $basePrice->cents(),
+                referenceDate: $now,
+            ));
+            if ($quote->isValid) {
+                $normalizedVoucherCode = $quote->normalizedCode;
+                $discountCents = $quote->discountCents;
+                $finalPrice = MoneyCents::fromCents($quote->finalPriceCents);
+                $voucherLabel = $quote->discountLabel;
+            }
+        }
 
         $rawToken = bin2hex(random_bytes(32));
         $shortCode = sprintf('%06d', random_int(0, 999999));
@@ -90,7 +114,9 @@ final readonly class PublicPermitVerificationService
             'purpose' => $purpose,
             'valid_from' => $validFrom->setTimezone(AppTimezone::default())->format('Y-m-d'),
             'valid_until' => $validUntil->setTimezone(AppTimezone::default())->format('Y-m-d'),
-            'price_cents' => $price->cents(),
+            'price_cents' => $finalPrice->cents(),
+            'voucher_code' => $normalizedVoucherCode,
+            'discount_cents' => $discountCents,
             'first_name' => $firstName,
             'last_name' => $lastName,
             'email' => $email->toString(),
@@ -126,6 +152,7 @@ final readonly class PublicPermitVerificationService
 
         $verifyUrl = sprintf('%s/verify?token=%s', rtrim($baseUrl, '/'), rawurlencode($rawToken));
         $expiresAtLocal = $verification->getExpiresAt()->setTimezone(AppTimezone::default())->format('d.m.Y H:i');
+        $discountFormatted = MoneyCents::fromCents($discountCents)->toEuroFormatted();
 
         $htmlBody = $this->twig->render('emails/permit_verification.html.twig', [
             'association_name' => $this->associationName,
@@ -134,13 +161,18 @@ final readonly class PublicPermitVerificationService
             'valid_from' => $validFrom->setTimezone(AppTimezone::default())->format('d.m.Y'),
             'valid_until' => $validUntil->setTimezone(AppTimezone::default())->format('d.m.Y'),
             'plot_number' => $plotNumber->toDisplay(),
-            'price_formatted' => $price->toEuroFormatted(),
+            'price_formatted' => $finalPrice->toEuroFormatted(),
+            'base_price_formatted' => $basePrice->toEuroFormatted(),
+            'voucher_code' => $normalizedVoucherCode,
+            'voucher_label' => $voucherLabel,
+            'discount_cents' => $discountCents,
+            'discount_formatted' => $discountFormatted,
             'verify_url' => $verifyUrl,
             'short_code' => $shortCode,
             'expires_at' => $expiresAtLocal,
         ]);
 
-        $textBody = implode("\n", [
+        $textLines = [
             sprintf('%s - Bestaetigung Ihrer Einfahrgenehmigung', $this->associationName),
             '',
             sprintf('Guten Tag %s,', trim($firstName.' '.$lastName)),
@@ -152,8 +184,20 @@ final readonly class PublicPermitVerificationService
                 $validFrom->setTimezone(AppTimezone::default())->format('d.m.Y'),
                 $validUntil->setTimezone(AppTimezone::default())->format('d.m.Y'),
                 $plotNumber->toDisplay(),
-                $price->toEuroFormatted(),
+                $finalPrice->toEuroFormatted(),
             ),
+        ];
+
+        if ($normalizedVoucherCode !== null && $discountCents > 0) {
+            $textLines[] = sprintf(
+                'Gutschein: %s (Rabatt: -%s, regulaer: %s)',
+                $normalizedVoucherCode,
+                $discountFormatted,
+                $basePrice->toEuroFormatted(),
+            );
+        }
+
+        $textLines = array_merge($textLines, [
             '',
             'Direktlink zur Bestaetigung:',
             $verifyUrl,
@@ -161,6 +205,8 @@ final readonly class PublicPermitVerificationService
             sprintf('Alternativ koennen Sie diesen 6-stelligen Bestaetigungscode auf der Webseite eingeben: %s', $shortCode),
             sprintf('Gueltig bis: %s Uhr', $expiresAtLocal),
         ]);
+
+        $textBody = implode("\n", $textLines);
 
         $message = (new Email())
             ->from(new Address($this->mailFrom, $this->associationName))
@@ -223,9 +269,11 @@ final readonly class PublicPermitVerificationService
     private function consumeVerification(
         PendingPermitVerificationEntity $verification,
         \DateTimeImmutable $now,
-    ): PermitEntity {
+    ): ?PermitEntity {
         /** @var array<string, mixed> $payload */
         $payload = json_decode($verification->getPayloadJson(), true, 16, JSON_THROW_ON_ERROR);
+        $verificationId = $verification->getId();
+        $fallbackPlotNumber = $verification->getPlotNumber();
 
         $templateKey = is_string($payload['template_key'] ?? null) ? $payload['template_key'] : 'std_7';
         $template = $this->templateCatalog->get($templateKey);
@@ -236,8 +284,10 @@ final readonly class PublicPermitVerificationService
         $validFrom = new \DateTimeImmutable(($payload['valid_from'] ?? $now->setTimezone($berlinTz)->format('Y-m-d')).' 00:00:00', $berlinTz);
         $validUntil = new \DateTimeImmutable(($payload['valid_until'] ?? $validFrom->format('Y-m-d')).' 00:00:00', $berlinTz);
 
-        $price = $this->financialCalculator->basePrice($template, $vehicleType);
-        $paymentStatus = $this->financialCalculator->initialPaymentStatus($price);
+        $basePrice = $this->financialCalculator->basePrice($template, $vehicleType);
+        $draftVoucherCode = is_string($payload['voucher_code'] ?? null) && trim($payload['voucher_code']) !== ''
+            ? trim($payload['voucher_code'])
+            : null;
 
         $firstName = is_string($payload['first_name'] ?? null) ? $payload['first_name'] : '';
         $lastName = is_string($payload['last_name'] ?? null) ? $payload['last_name'] : '';
@@ -246,7 +296,7 @@ final readonly class PublicPermitVerificationService
         $company = is_string($payload['company'] ?? null) && trim($payload['company']) !== '' ? trim($payload['company']) : null;
         $plateRaw = is_string($payload['license_plate'] ?? null) && trim($payload['license_plate']) !== '' ? trim($payload['license_plate']) : null;
         $licensePlate = $plateRaw !== null ? LicensePlate::fromString($plateRaw) : null;
-        $plotNumber = PlotNumber::fromString(is_string($payload['plot_number'] ?? null) ? $payload['plot_number'] : $verification->getPlotNumber(), $this->maxPlotNumber);
+        $plotNumber = PlotNumber::fromString(is_string($payload['plot_number'] ?? null) ? $payload['plot_number'] : $fallbackPlotNumber, $this->maxPlotNumber);
 
         /** @var array<string, bool> $agreements */
         $agreements = [];
@@ -265,49 +315,161 @@ final readonly class PublicPermitVerificationService
             : null;
         $emailBlindIndex = $this->blindIndex->compute(PermitBlindIndexContext::EMAIL, $email->toString());
 
-        $permit = new PermitEntity(
-            id: Uuid::v4()->toRfc4122(),
-            code: $permitCode->value(),
-            lifecycleState: PermitLifecycleState::ACTIVE,
-            paymentStatus: $paymentStatus,
-            templateKey: $template->key,
-            vehicleType: $vehicleType,
-            purpose: $purpose,
-            validFrom: $validFrom,
-            validUntil: $validUntil,
-            priceCents: $price->cents(),
-            firstName: $firstName,
-            lastName: $lastName,
-            email: $email->toString(),
-            phone: $phone,
-            company: $company,
-            licensePlate: $licensePlate?->toDisplay(),
-            internalComment: null,
-            plotNumber: $plotNumber->toNormalized(),
-            licensePlateBlindIndex: $plateBlindIndex,
-            emailBlindIndex: $emailBlindIndex,
-            now: $now,
-            agreementsJson: $agreements !== [] ? $agreements : null,
-        );
+        $permitId = Uuid::v4()->toRfc4122();
+        $nowUtcStr = $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $redeemedVoucherId = null;
 
-        $verification->markVerified($now, $now->modify(sprintf('+%d hours', self::VERIFIED_RETENTION_HOURS)));
-        $this->entityManager->persist($permit);
-        $this->entityManager->flush();
+        /* @var PermitEntity|null $createdPermit */
+        try {
+            $createdPermit = $this->entityManager->wrapInTransaction(function () use (
+                $verification,
+                $verificationId,
+                $nowUtcStr,
+                $draftVoucherCode,
+                $template,
+                $basePrice,
+                $now,
+                $permitId,
+                $permitCode,
+                $vehicleType,
+                $purpose,
+                $validFrom,
+                $validUntil,
+                $firstName,
+                $lastName,
+                $email,
+                $phone,
+                $company,
+                $licensePlate,
+                $plotNumber,
+                $plateBlindIndex,
+                $emailBlindIndex,
+                $agreements,
+                &$redeemedVoucherId,
+            ): ?PermitEntity {
+                $connection = $this->entityManager->getConnection();
+
+                // 1. Atomic claim of pending_permit_verifications row (prevents concurrent double-click race).
+                $claimedRows = $connection->executeStatement(
+                    'DELETE FROM pending_permit_verifications WHERE id = :id AND stage = :pendingStage AND expires_at > :nowUtc',
+                    [
+                        'id' => $verificationId,
+                        'pendingStage' => PendingPermitVerificationEntity::STAGE_PENDING,
+                        'nowUtc' => $nowUtcStr,
+                    ],
+                );
+
+                $this->entityManager->detach($verification);
+
+                if ((int) $claimedRows !== 1) {
+                    return null;
+                }
+
+                // 2. Atomic voucher redemption inside the exact same DBAL transaction (zero TOCTOU).
+                $finalPrice = $basePrice;
+                $discountCents = 0;
+                $appliedVoucherCode = null;
+
+                if ($draftVoucherCode !== null) {
+                    $quote = $this->voucherCheckout->redeemAtomically(
+                        new VoucherQuoteRequest(
+                            code: $draftVoucherCode,
+                            templateKey: $template->key,
+                            basePriceCents: $basePrice->cents(),
+                            referenceDate: $now,
+                        ),
+                        $permitId,
+                    );
+                    $finalPrice = MoneyCents::fromCents($quote->finalPriceCents);
+                    $discountCents = $quote->discountCents;
+                    $appliedVoucherCode = $quote->normalizedCode;
+                    $redeemedVoucherId = $quote->voucherId;
+                }
+
+                $paymentStatus = $this->financialCalculator->initialPaymentStatus($finalPrice);
+
+                $permit = new PermitEntity(
+                    id: $permitId,
+                    code: $permitCode->value(),
+                    lifecycleState: PermitLifecycleState::ACTIVE,
+                    paymentStatus: $paymentStatus,
+                    templateKey: $template->key,
+                    vehicleType: $vehicleType,
+                    purpose: $purpose,
+                    validFrom: $validFrom,
+                    validUntil: $validUntil,
+                    priceCents: $finalPrice->cents(),
+                    firstName: $firstName,
+                    lastName: $lastName,
+                    email: $email->toString(),
+                    phone: $phone,
+                    company: $company,
+                    licensePlate: $licensePlate?->toDisplay(),
+                    internalComment: null,
+                    plotNumber: $plotNumber->toNormalized(),
+                    licensePlateBlindIndex: $plateBlindIndex,
+                    emailBlindIndex: $emailBlindIndex,
+                    now: $now,
+                    voucherCode: $appliedVoucherCode,
+                    discountCents: $discountCents,
+                    agreementsJson: $agreements !== [] ? $agreements : null,
+                );
+
+                $this->entityManager->persist($permit);
+                $this->entityManager->flush();
+
+                return $permit;
+            });
+        } catch (VoucherRedemptionException $e) {
+            $this->auditLogger->log(new AuditEntry(
+                action: 'voucher.redemption_failed',
+                actor: AuditActor::anonymous(),
+                targetType: 'voucher',
+                targetId: null,
+                context: [
+                    'error_code' => $e->errorCode,
+                    'template_key' => $template->key,
+                ],
+            ));
+
+            throw $e;
+        }
+
+        if ($createdPermit === null) {
+            return null;
+        }
+
+        if ($createdPermit->getVoucherCode() !== null) {
+            $this->auditLogger->log(new AuditEntry(
+                action: 'voucher.redeemed',
+                actor: AuditActor::anonymous(),
+                targetType: 'voucher',
+                targetId: $redeemedVoucherId,
+                context: [
+                    'voucher_code' => $createdPermit->getVoucherCode(),
+                    'permit_code' => $createdPermit->getCode(),
+                    'discount_cents' => $createdPermit->getDiscountCents(),
+                    'final_price_cents' => $createdPermit->getPriceCents(),
+                ],
+            ));
+        }
 
         $this->auditLogger->log(new AuditEntry(
             action: 'permit.created_public',
             actor: AuditActor::anonymous(),
             targetType: 'permit',
-            targetId: $permit->getCode(),
+            targetId: $createdPermit->getCode(),
             context: [
-                'permit_code' => $permit->getCode(),
-                'template_key' => $permit->getTemplateKey(),
-                'vehicle_type' => $permit->getVehicleType()->value,
-                'payment_status' => $permit->getPaymentStatus()->value,
+                'permit_code' => $createdPermit->getCode(),
+                'template_key' => $createdPermit->getTemplateKey(),
+                'vehicle_type' => $createdPermit->getVehicleType()->value,
+                'payment_status' => $createdPermit->getPaymentStatus()->value,
+                'voucher_code' => $createdPermit->getVoucherCode(),
+                'discount_cents' => $createdPermit->getDiscountCents(),
             ],
         ));
 
-        return $permit;
+        return $createdPermit;
     }
 
     private function generateUniquePermitCode(

@@ -44,6 +44,10 @@ Um den Verein vor Fake- und Werbeantraegen zu schuetzen, prueft das Formular aut
 - das Blockieren von Links, Webadressen und HTML-Code in Namens- oder Firmenfeldern,
 - sowie die Pruefung gegen bekannte Wegwerf-E-Mail-Domains und auf einen erreichbaren Mailserver der angegebenen E-Mail-Domain.
 
+### Gutscheincode (optional)
+
+Im Abschnitt **4. Gutscheincode (optional)** koennen Antragsteller einen vom Verein ausgegebenen Rabatt- oder Freigutschein eingeben und direkt ueber **Gutschein pruefen** testen. Die Vorschaukarte zeigt daraufhin regulaere Gebuehr, Rabatt und Endbetrag (bei `0,00 EUR` automatisch als **Kostenlos**). Eine ausfuehrliche Anleitung finden Sie in [07 - Gutscheine verwalten und einloesen](./07-gutscheine-verwalten-und-einloesen.md).
+
 ### Einwilligungen und Absenden
 
 Vor dem Absenden muessen die drei Pflichthinweise (**AGB**, **Datenschutz** und **Gartenordnung**) bestaetigt werden. Ausserdem verhindert das System doppelte aktive Genehmigungen fuer dasselbe Kfz-Kennzeichen im ueberschneidenden Zeitraum.
@@ -69,7 +73,7 @@ Auf `/permit/confirmation` sehen Sie:
 
 - Ihren eindeutigen **Genehmigungscode** (z. B. `ZM-ABCD2345`),
 - Genehmigungsart, Fahrzeugtyp, Zeitraum, Parzelle, Kennzeichen und Gebuehr,
-- bei noch offener Zahlung den **Zahlungshinweis** mit Faelligkeitsdatum und dem vorbereiteten **SEPA-Verwendungszweck** (`EFG-<CODE>-<NACHNAME>-<VORNAME>`, automatisch auf maximal 140 Zeichen begrenzt),
+- bei noch offener Zahlung den **Zahlungshinweis** mit Faelligkeitsdatum und dem vorbereiteten **SEPA-Verwendungszweck** (`EFG-<CODE>-<NACHNAME>-<VORNAME>`, automatisch auf maximal 140 Zeichen begrenzt; bei kostenfreien bzw. vollstaendig durch einen Gutschein bezahlten Antraegen wird dieser Hinweis automatisch ausgeblendet),
 - die geltenden Einfahr-, Ruhe- und Feiertage fuer den Zeitraum,
 - sowie den Button **Als PDF speichern** (`/permit/pdf`).
 

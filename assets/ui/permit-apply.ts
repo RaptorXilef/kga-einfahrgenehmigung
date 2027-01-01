@@ -13,6 +13,7 @@ export interface PricePreviewRequestPayload {
   vehicle_type: string;
   valid_from: string;
   valid_until?: string;
+  voucher_code?: string;
 }
 
 interface PricePreviewResponse {
@@ -23,8 +24,18 @@ interface PricePreviewResponse {
   vehicleTypeLabel: string;
   showsCompany: boolean;
   requiresLicensePlate: boolean;
+  basePriceCents?: number;
+  basePriceFormatted?: string;
+  discountCents?: number;
+  discountFormatted?: string;
+  finalPriceCents?: number;
+  finalPriceFormatted?: string;
   priceCents: number;
   priceFormatted: string;
+  voucherCode?: string | null;
+  voucherValid?: boolean | null;
+  voucherLabel?: string | null;
+  voucherMessage?: string | null;
   validFrom: string;
   validUntil: string;
   validFromFormatted: string;
@@ -53,7 +64,8 @@ export function buildPricePreviewPayload(
   vehicleType: string,
   validFrom: string,
   validUntil: string,
-  includeCustomEnd: boolean
+  includeCustomEnd: boolean,
+  voucherCode = ''
 ): PricePreviewRequestPayload {
   const payload: PricePreviewRequestPayload = {
     template_key: templateKey,
@@ -63,6 +75,11 @@ export function buildPricePreviewPayload(
 
   if (includeCustomEnd && validUntil.trim() !== '') {
     payload.valid_until = validUntil.trim();
+  }
+
+  const trimmedVoucher = voucherCode.trim();
+  if (trimmedVoucher !== '') {
+    payload.voucher_code = trimmedVoucher;
   }
 
   return payload;
@@ -100,12 +117,20 @@ export function initPermitApplyForm(root: ParentNode = document): void {
   const plateInput = form.querySelector<HTMLInputElement>('[data-license-plate-input]');
   const plateReqLabel = form.querySelector<HTMLElement>('[data-plate-requirement-label]');
   const plateHint = form.querySelector<HTMLElement>('[data-plate-hint]');
+  const voucherInput = form.querySelector<HTMLInputElement>('[data-voucher-code-input]');
+  const voucherApplyBtn = form.querySelector<HTMLButtonElement>('[data-voucher-apply-btn]');
+  const voucherFeedback = form.querySelector<HTMLElement>('[data-voucher-feedback]');
 
   const previewCard = root.querySelector<HTMLElement>('[data-permit-preview-card]');
   const previewPrice = previewCard?.querySelector<HTMLElement>('[data-preview-price]') ?? null;
   const previewTemplate = previewCard?.querySelector<HTMLElement>('[data-preview-template]') ?? null;
   const previewVehicle = previewCard?.querySelector<HTMLElement>('[data-preview-vehicle]') ?? null;
   const previewPeriod = previewCard?.querySelector<HTMLElement>('[data-preview-period]') ?? null;
+  const previewDiscountWrap = previewCard?.querySelector<HTMLElement>('[data-preview-discount-wrap]') ?? null;
+  const previewDiscountRow = previewCard?.querySelector<HTMLElement>('[data-preview-discount-row]') ?? null;
+  const previewBasePrice = previewCard?.querySelector<HTMLElement>('[data-preview-base-price]') ?? null;
+  const previewDiscount = previewCard?.querySelector<HTMLElement>('[data-preview-discount]') ?? null;
+  const previewVoucherLabel = previewCard?.querySelector<HTMLElement>('[data-preview-voucher-label]') ?? null;
   const previewHoursList = previewCard?.querySelector<HTMLElement>('[data-preview-hours-list]') ?? null;
   const previewHolidaysWrap = previewCard?.querySelector<HTMLElement>('[data-preview-holidays-wrap]') ?? null;
   const previewHolidaysList = previewCard?.querySelector<HTMLElement>('[data-preview-holidays-list]') ?? null;
@@ -115,6 +140,7 @@ export function initPermitApplyForm(root: ParentNode = document): void {
   const apiCsrf = form.dataset.apiCsrf ?? '';
 
   let activeController: AbortController | null = null;
+  let voucherDebounceTimer: number | null = null;
 
   const readCurrentVisibility = (): FieldVisibilityState => {
     const selectedVehicleOption = vehicleSelect?.selectedOptions[0];
@@ -160,6 +186,39 @@ export function initPermitApplyForm(root: ParentNode = document): void {
     return visibility;
   };
 
+  const updateVoucherPreviewUi = (data: PricePreviewResponse): void => {
+    const discountCents = typeof data.discountCents === 'number' ? data.discountCents : 0;
+    const hasDiscount = data.voucherValid === true && discountCents > 0;
+
+    if (previewDiscountWrap) {
+      previewDiscountWrap.hidden = !hasDiscount;
+    }
+    if (previewDiscountRow) {
+      previewDiscountRow.hidden = !hasDiscount;
+    }
+    if (previewBasePrice && typeof data.basePriceFormatted === 'string') {
+      previewBasePrice.textContent = data.basePriceFormatted;
+    }
+    if (previewDiscount && typeof data.discountFormatted === 'string') {
+      previewDiscount.textContent = `-${data.discountFormatted}`;
+    }
+    if (previewVoucherLabel) {
+      previewVoucherLabel.textContent =
+        typeof data.voucherLabel === 'string' && data.voucherLabel !== '' ? data.voucherLabel : 'Gutscheinrabatt';
+    }
+
+    if (voucherFeedback) {
+      if (typeof data.voucherMessage === 'string' && data.voucherMessage !== '') {
+        voucherFeedback.textContent =
+          data.voucherValid === true ? `Gutschein angewendet: ${data.voucherMessage}` : data.voucherMessage;
+        voucherFeedback.hidden = false;
+      } else {
+        voucherFeedback.textContent = '';
+        voucherFeedback.hidden = true;
+      }
+    }
+  };
+
   const refreshPreview = async (): Promise<void> => {
     const visibility = syncFieldVisibility();
     if (previewUrl === '' || !templateSelect || !vehicleSelect || !validFromInput) {
@@ -176,7 +235,8 @@ export function initPermitApplyForm(root: ParentNode = document): void {
       vehicleSelect.value,
       validFromInput.value,
       validUntilInput?.value ?? '',
-      visibility.showCustomEnd
+      visibility.showCustomEnd,
+      voucherInput?.value ?? ''
     );
 
     try {
@@ -193,7 +253,9 @@ export function initPermitApplyForm(root: ParentNode = document): void {
       });
 
       const data = await parseJsonResponse<PricePreviewResponse>(response);
-      if (!response.ok || typeof data.priceFormatted !== 'string') {
+      const displayPrice =
+        typeof data.finalPriceFormatted === 'string' ? data.finalPriceFormatted : data.priceFormatted;
+      if (!response.ok || typeof displayPrice !== 'string') {
         if (previewFeedback) {
           previewFeedback.textContent = data.error ?? 'Vorschau konnte nicht aktualisiert werden.';
           previewFeedback.hidden = false;
@@ -206,7 +268,7 @@ export function initPermitApplyForm(root: ParentNode = document): void {
         previewFeedback.hidden = true;
       }
       if (previewPrice) {
-        previewPrice.textContent = data.priceFormatted;
+        previewPrice.textContent = displayPrice;
       }
       if (previewTemplate) {
         previewTemplate.textContent = data.templateLabel;
@@ -217,6 +279,7 @@ export function initPermitApplyForm(root: ParentNode = document): void {
       if (previewPeriod) {
         previewPeriod.textContent = `${data.validFromFormatted} - ${data.validUntilFormatted}`;
       }
+      updateVoucherPreviewUi(data);
       replaceListItems(previewHoursList, data.openingHoursSummary ?? []);
       if (previewHolidaysWrap && previewHolidaysList) {
         const holidays = data.holidays ?? [];
@@ -240,8 +303,27 @@ export function initPermitApplyForm(root: ParentNode = document): void {
     void refreshPreview();
   };
 
+  const onVoucherInput = (): void => {
+    if (voucherDebounceTimer !== null) {
+      window.clearTimeout(voucherDebounceTimer);
+    }
+    voucherDebounceTimer = window.setTimeout(() => {
+      voucherDebounceTimer = null;
+      void refreshPreview();
+    }, 350);
+  };
+
   templateSelect?.addEventListener('change', onChange);
   vehicleSelect?.addEventListener('change', onChange);
   validFromInput?.addEventListener('change', onChange);
   validUntilInput?.addEventListener('change', onChange);
+  voucherInput?.addEventListener('change', onChange);
+  voucherInput?.addEventListener('input', onVoucherInput);
+  voucherApplyBtn?.addEventListener('click', () => {
+    if (voucherDebounceTimer !== null) {
+      window.clearTimeout(voucherDebounceTimer);
+      voucherDebounceTimer = null;
+    }
+    void refreshPreview();
+  });
 }

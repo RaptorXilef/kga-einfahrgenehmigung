@@ -310,7 +310,7 @@ Verbindliche Sicherheits- und Datenschutz-Invariante fuer alle bestehenden und k
   - `Referrer-Policy: strict-origin-when-cross-origin` (auf `/verify`, `/verify/*`, `/check` und `/check/*`: **`no-referrer`**)
   - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`
 - **`Cache-Control: no-store, private` + `Pragma: no-cache`** fuer sensible Praefixe:
-  - `/login`, `/logout`, `/health`, `/verify`, `/check`, `/permits`, `/permit`, `/checkout`, `/success`, `/forgot-password`, `/reset-password`, `/admin`, `/account`, **`/api`**, `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, **`/system`**.
+  - `/login`, `/logout`, `/health`, `/verify`, `/check`, `/permits`, `/permit`, **`/vouchers`**, `/checkout`, `/success`, `/forgot-password`, `/reset-password`, `/admin`, `/account`, **`/api`**, `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, **`/system`**.
 
 ## Sichere Raster-Avatar-Verarbeitung (`AvatarStorageService` & `AvatarController`)
 
@@ -327,6 +327,32 @@ Sicherheitspruefungen in `AvatarStorageService::store()`:
 7. **Zufaelliger Dateiname & Path-Traversal-Schutz:** Dateiname ist `<uuid-v4>.{webp|png}`. `resolveAbsolutePath()` prueft strikt den Regex `#^(user|role)/[a-f0-9-]{36}\.(webp|png)$#`.
 8. **Alte Datei loeschen:** Nach erfolgreichem Speichern wird ein vorhandener Vorgaenger-Avatar entfernt.
 9. **Sichere Auslieferung (`AvatarController`):** `GET /avatars/{scope}/{id}` setzt `Content-Type` (`image/webp` bzw. `image/png`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store, private` und `Content-Disposition: inline`.
+
+## Gutschein-Einloesung, Anti-TOCTOU-Konkurrenzschutz & `/vouchers`-Sicherheit (Phase 4A)
+
+- **Atomare Anti-TOCTOU-Architektur (MariaDB & SQLite Parity):**
+  - **1. Atomarer Claim von `pending_permit_verifications`:** Innerhalb von `PublicPermitVerificationService::consumeVerification()` (`EntityManager::wrapInTransaction()`) wird die ausstehende Verifikationszeile atomar per DBAL geloescht und geprueft (`DELETE FROM pending_permit_verifications WHERE id = :id AND stage = :pendingStage AND expires_at > :nowUtc`, anschliessend `$this->entityManager->detach($verification)`). Nur wenn exakt `1` Zeile entfernt wurde (`(int) $claimedRows === 1`), faehrt die Transaktion fort - gleichzeitige Doppelklicks auf den Bestaetigungslink oder Race-Conditions beim Kurzcode-Absenden liefern sauber `null` statt doppelter Genehmigungen oder zweifacher Gutschein-Einloesung.
+  - **2. Atomarer bedingter DBAL-`UPDATE` in `VoucherCheckoutAdapter::redeemAtomically()`:** Erzwingt eine aktive DBAL-Transaktion (`getTransactionNestingLevel() < 1` -> `\LogicException`), liest die Zeile frisch per DBAL (um veralteten ORM-Identity-Map-Zustand auszuschliessen), bewertet den Snapshot mit `VoucherDiscountCalculator::evaluate()` und fuehrt dann ein einzelnes atomares Statement aus:
+
+    ```sql
+    UPDATE vouchers
+    SET used_count = used_count + 1, updated_at = :now
+    WHERE id = :id
+      AND is_active = 1
+      AND (max_uses IS NULL OR used_count < max_uses)
+      AND (valid_from IS NULL OR valid_from <= :today)
+      AND (valid_until IS NULL OR valid_until >= :today)
+      AND (allowed_template_key IS NULL OR allowed_template_key = :templateKey)
+    ```
+
+    Liefert `affectedRows !== 1`, wird `VoucherRedemptionException('...', 'atomic_claim_failed')` geworfen und die gesamte Transaktion (inkl. Verifikations-Claim) zurueckgerollt.
+  - **3. Datenbankseitiger Duplikatschutz:** Das Einfuegen in `voucher_redemptions` ist durch `UNIQUE INDEX uniq_vr_permit_id (permit_id)` abgesichert; ein `UniqueConstraintViolationException` wird auf `VoucherRedemptionException(..., 'duplicate_permit_redemption')` abgebildet.
+- **Zero-PII-in-URL Checkout-Vorschau:** `POST /api/permit/price-preview` nimmt `voucher_code` ausschliesslich im `POST`-Body entgegen (CSRF `permit_api`, Rate-Limiter `permit_api` 60/1 min, `no-store`). Bei `/verify` fuehrt eine nachtraegliche `VoucherRedemptionException` bei `GET` zu einer Flash-Fehlermeldung + `303`-Redirect auf `/verify` und bei `POST` zu HTTP `409 Conflict`.
+- **Step-Up-Schutz & CSRF auf `/vouchers*`:** `AdminVoucherController` schuetzt alle Aktionen mit `#[IsGranted(...)]` und aktionsspezifischen CSRF-Tokens (`voucher_create`, `voucher_edit_<id>`, `voucher_toggle_<id>`, `voucher_delete_<id>`). `POST /vouchers/{id}/delete` erzwingt zusaetzlich `StepUpGuardInterface::requireOrRedirect()`.
+- **Nicht-PII-Audit-Ereignisse:**
+  - `VoucherAdminService`: `voucher.created`, `voucher.batch_created`, `voucher.updated`, `voucher.toggled`, `voucher.deleted` (enthalten nur Code, Typ, Wert, Limits, Vorlage, Status und Zaehler - keinerlei Antragsteller-PII).
+  - `PublicPermitVerificationService`: `voucher.redeemed` und `voucher.redemption_failed` (inkl. `error_code`, `template_key` bzw. `permit_code`, `discount_cents`, `final_price_cents`). `permit.created_public` protokolliert ergaenzend `voucher_code` und `discount_cents`.
+- **Header-Schutz:** `'/vouchers'` ist in `SecurityHeadersSubscriber::requiresNoStoreCache()` aufgenommen (`Cache-Control: no-store, private`, `Pragma: no-cache`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`).
 
 ## Ausblick (Folgephasen)
 

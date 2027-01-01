@@ -49,5 +49,13 @@ describe('permit-apply progressive disclosure logic', () => {
       valid_from: '2026-07-16',
       valid_until: '2026-07-25',
     });
+
+    const voucherPayload = buildPricePreviewPayload('std_7', 'pkw', '2026-07-16', '', false, '  kga-test-50  ');
+    assert.deepEqual(voucherPayload, {
+      template_key: 'std_7',
+      vehicle_type: 'pkw',
+      valid_from: '2026-07-16',
+      voucher_code: 'kga-test-50',
+    });
   });
 });

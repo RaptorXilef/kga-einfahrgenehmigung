@@ -22,7 +22,7 @@ Die **KGA Einfahrgenehmigung** ist als **Single-Association Modular Monolith** (
 | `src/Contracts/`    | Schlanke Cross-Slice-Ports/Interfaces (einziger erlaubter Kopplungspunkt zwischen Slices, z. B. `Crypto/` und `Audit/`)                                                                                                                                                                     |
 | `src/Identity/`     | Benutzer (`users`), Rollen (`roles`), `PermissionCatalog` (49 Schluessel), `EffectivePermissions`, `AccessPolicy`, Symfony Security (`StaffUserProvider`, `StaffUserChecker`, `PermissionVoter`, `SessionIntegritySubscriber`), GD-Avatar-Speicherung, CLI-Bootstrap, spaeter MFA & Step-Up |
 | `src/Permit/`       | Einfahrgenehmigungen, Tarife, Oeffnungs-/Ruhezeiten, Feiertagslogik, oeffentliches Formular, `/embed`, `/verify`, `/check`                                                                                                                                                                  |
-| `src/Voucher/`      | Gutschein-Regeln, Rabattberechnung, pessimistisches Locking bei Einloesung, Archiv                                                                                                                                                                                                          |
+| `src/Voucher/`      | Gutschein-Regeln (`free`/`percent`/`fixed_cents`), Rabattberechnung, Code-Generator (`1..50`), atomare Anti-TOCTOU-Einloesung (bedingter DBAL-`UPDATE` + `UNIQUE`), Admin-Verwaltung `/vouchers*`                                                                                           |
 | `src/Finance/`      | Ueberweisungslogik, Kontoauszugs-Importe (Berliner Sparkasse `CAMT.052/053 XML`, `CSV-CAMT V8`, generisches CSV inkl. optionalem Legacy-6-Zeichen-Suffix-Flag), PayPal REST v2, Mollie (SEPA-Lastschrift standardmaessig deaktiviert), SEPA-EPC-QR                                          |
 | `src/Reporting/`    | Dompdf-A4-Generator (reines CSS 2.1), `chillerlan/php-qrcode`, Exporte und Statistiken                                                                                                                                                                                                      |
 | `src/System/`       | Mail-Queue (`symfony/mailer`), vereinheitlichtes Audit-Log mit Akteur-/Rollen-Filterflags, AES-256-ZIP-Backups (FTPS empfohlen, optional FTP), Anti-Bot-/Wegwerf-Mail-Sync, Cron-CLI, `app:legacy:import`                                                                                   |
@@ -89,6 +89,21 @@ Um `Permit` und `Identity` trotz Admin-Workflows, Audit-Akteur-Aufloesung, Dashb
 - **`CurrentAuditActorProviderInterface` (`src/Contracts/Audit/CurrentAuditActorProviderInterface.php`):** Definiert `currentActor(): AuditActor`. Implementiert durch `SecurityAuditActorProvider` (`src/Identity/Infrastructure/Security/SecurityAuditActorProvider.php`), das den aktuellen `SecurityUser` auf `AuditActor` (oder `AuditActor::anonymous()`) abbildet.
 - **`PermitDashboardStatsDto` & `PermitDashboardStatsProviderInterface` (`src/Contracts/Permit/`):** Unveraenderliches DTO (`activeToday`, `unpaidCount`, `suspendedCount`, `totalActive`) und Provider-Interface (`getSummary(): PermitDashboardStatsDto`). Implementiert durch `PermitDashboardStatsProvider` (`src/Permit/Infrastructure/Persistence/PermitDashboardStatsProvider.php`) auf Basis einer einzigen SQL-Aggregatabfrage (`PermitRepository::getDashboardSummary()`). `DashboardController` ruft den Provider ausschliesslich bei `isGranted(PermissionCatalog::PERMITS_VIEW)` auf.
 - **`StepUpGuardInterface` (`src/SharedKernel/Infrastructure/Security/StepUpGuardInterface.php`):** Definiert `isVerified(Request): bool` und `requireOrRedirect(Request, string $returnTo): ?RedirectResponse`. `StepUpService` (`src/Identity/Infrastructure/Security/StepUpService.php`) implementiert dieses Interface, sodass `AdminPermitController` Step-Up ohne direkte Abhaengigkeit auf `Identity` erzwingen kann.
+
+## Cross-Slice-Ports fuer Gutschein-Checkout & Vorlagenoptionen (Phase 4A)
+
+Damit `Permit` und `Voucher` vollstaendig ohne direkte Slice-Abhaengigkeiten kooperieren (**0 Deptrac-Verstoesse**), definiert `src/Contracts/` zwei bidirektionale, schlanke Ports (`config/services.yaml`):
+
+- **Gutschein-Port (`src/Contracts/Voucher/`):**
+  - `VoucherQuoteRequest`: Unveraenderliches `readonly`-DTO (`code`, `templateKey`, `basePriceCents`, `referenceDate`).
+  - `VoucherQuoteResult`: Unveraenderliches `readonly`-DTO (`isValid`, `normalizedCode`, `discountCents`, `finalPriceCents`, `discountLabel`, `errorMessage`, `voucherId`, `errorCode`) mit Factory-Methoden `valid()` und `invalid()`.
+  - `VoucherRedemptionException`: Fachliche Runtime-Exception mit maschinenlesbarem `errorCode` (z. B. `invalid_format`, `not_found`, `atomic_claim_failed`, `duplicate_permit_redemption`).
+  - `VoucherCheckoutPortInterface`: Definiert `previewQuote(VoucherQuoteRequest): VoucherQuoteResult` und `redeemAtomically(VoucherQuoteRequest, string $permitId): VoucherQuoteResult` (muss innerhalb einer aktiven DBAL-Transaktion laufen). Implementiert durch `App\Voucher\Infrastructure\Persistence\VoucherCheckoutAdapter`.
+- **Vorlagenoptionen-Port (`src/Contracts/Permit/`):**
+  - `PermitTemplateOption`: Unveraenderliches `readonly`-DTO (`key`, `label`, `isPublic`).
+  - `PermitTemplateOptionsProviderInterface`: Definiert `allOptions(): list<PermitTemplateOption>` und `hasKey(string $key): bool`. Implementiert durch `App\Permit\Application\PermitTemplateOptionsProvider` auf Basis von `PermitTemplateCatalog`.
+  - Dadurch kann `AdminVoucherController` Vorlagenbeschraenkungen validieren und im Dropdown anzeigen, ohne `src/Permit/Domain/` direkt zu referenzieren.
+- **Routen & DI (`config/routes.yaml`, `config/services.yaml`):** Neue Ressourcen-Gruppe `controllers_voucher` fuer `src/Voucher/Infrastructure/Http/Controller/`. Die reinen Domain-Services `VoucherDiscountCalculator` und `VoucherCodeGenerator` werden explizit fuer DI registriert.
 
 ## Architektur-Grenzen (`deptrac.yaml`)
 

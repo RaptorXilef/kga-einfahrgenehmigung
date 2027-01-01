@@ -53,6 +53,8 @@ services:
     App\Contracts\Audit\AuditLoggerInterface: '@App\System\Infrastructure\Audit\DoctrineAuditLogger'
     App\Contracts\Audit\CurrentAuditActorProviderInterface: '@App\Identity\Infrastructure\Security\SecurityAuditActorProvider'
     App\Contracts\Permit\PermitDashboardStatsProviderInterface: '@App\Permit\Infrastructure\Persistence\PermitDashboardStatsProvider'
+    App\Contracts\Permit\PermitTemplateOptionsProviderInterface: '@App\Permit\Application\PermitTemplateOptionsProvider'
+    App\Contracts\Voucher\VoucherCheckoutPortInterface: '@App\Voucher\Infrastructure\Persistence\VoucherCheckoutAdapter'
     App\Contracts\Reporting\PermitPdfRendererInterface: '@App\Reporting\Infrastructure\Pdf\PermitPdfRenderer'
     App\SharedKernel\Infrastructure\Security\StepUpGuardInterface: '@App\Identity\Infrastructure\Security\StepUpService'
     App\Permit\Infrastructure\AntiSpam\DnsMxCheckerInterface: '@App\Permit\Infrastructure\AntiSpam\PhpDnsMxChecker'
@@ -79,6 +81,8 @@ services:
         arguments:
             $enabled: '%app.legacy_compat_board_hmac_enabled%'
             $secret: '%app.legacy_compat_hmac_secret%'
+    App\Voucher\Domain\VoucherDiscountCalculator: ~
+    App\Voucher\Domain\VoucherCodeGenerator: ~
 
 when@test:
     parameters:

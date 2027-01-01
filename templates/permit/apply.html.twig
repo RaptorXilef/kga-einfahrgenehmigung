@@ -291,7 +291,46 @@
       </fieldset>
 
       <fieldset class="form-section">
-        <legend class="form-section-title">4. Hinweise und Zustimmung</legend>
+        <legend class="form-section-title">4. Gutscheincode (optional)</legend>
+
+        <div class="filter-bar">
+          <div class="form-field filter-field-grow">
+            <label for="permit-voucher-code" class="form-label">Gutscheincode</label>
+            <input
+              id="permit-voucher-code"
+              name="voucher_code"
+              type="text"
+              value="{{ form_data.voucher_code }}"
+              class="form-input"
+              maxlength="50"
+              autocomplete="off"
+              placeholder="z. B. V-ABCD-1234"
+              aria-describedby="permit-voucher-hint"
+              data-voucher-code-input
+            >
+            <p id="permit-voucher-hint" class="form-hint">
+              Falls Sie einen Gutscheincode vom Verein erhalten haben, koennen Sie ihn hier direkt pruefen und anwenden.
+            </p>
+          </div>
+
+          <div class="filter-actions">
+            <button type="button" class="btn btn-secondary" data-voucher-apply-btn>Gutschein pruefen</button>
+          </div>
+        </div>
+
+        <p
+          class="form-hint"
+          role="status"
+          aria-live="polite"
+          data-voucher-feedback
+          {% if preview.voucher_message is null %}hidden{% endif %}
+        >
+          {{ preview.voucher_message ?? '' }}
+        </p>
+      </fieldset>
+
+      <fieldset class="form-section">
+        <legend class="form-section-title">5. Hinweise und Zustimmung</legend>
 
         <div class="checkbox-stack">
           <label class="checkbox-item">
@@ -334,6 +373,14 @@
       <p class="card-text" data-preview-template>{{ preview.template_label }}</p>
 
       <dl class="meta-list">
+        <div class="meta-row" data-preview-discount-wrap {% if preview.discount_cents <= 0 %}hidden{% endif %}>
+          <dt>Regulaere Gebuehr</dt>
+          <dd class="tabular-nums" data-preview-base-price>{{ preview.base_price_formatted }}</dd>
+        </div>
+        <div class="meta-row" data-preview-discount-row {% if preview.discount_cents <= 0 %}hidden{% endif %}>
+          <dt data-preview-voucher-label>{{ preview.voucher_label ?? 'Gutscheinrabatt' }}</dt>
+          <dd class="tabular-nums" data-preview-discount>-{{ preview.discount_formatted }}</dd>
+        </div>
         <div class="meta-row">
           <dt>Gueltigkeitszeitraum</dt>
           <dd class="tabular-nums" data-preview-period>

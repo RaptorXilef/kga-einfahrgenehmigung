@@ -1,0 +1,211 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Gutscheine - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}Gutscheine{% endblock %}
+
+{% block content %}
+  {% set base_filter_params = {} %}
+  {% if filters.status != 'all' %}
+    {% set base_filter_params = base_filter_params|merge({status: filters.status}) %}
+  {% endif %}
+  {% if filters.discount_type != '' %}
+    {% set base_filter_params = base_filter_params|merge({discount_type: filters.discount_type}) %}
+  {% endif %}
+
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Gutscheine</h1>
+      <p class="page-subtitle">Verwaltung von Rabatt- und Freigutscheinen fuer oeffentliche Einfahrgenehmigungen.</p>
+    </div>
+
+    {% if can_create %}
+      <div class="filter-actions">
+        <a href="{{ path('app_vouchers_create') }}" class="btn btn-primary">Neuer Gutschein</a>
+      </div>
+    {% endif %}
+  </header>
+
+  <section class="card toolbar-card" aria-label="Gutscheine filtern">
+    <form method="get" action="{{ path('app_vouchers_index') }}" class="filter-bar">
+      <div class="form-field">
+        <label for="vouchers-filter-status" class="form-label">Status</label>
+        <select id="vouchers-filter-status" name="status" class="form-input">
+          <option value="all"{% if filters.status == 'all' %} selected{% endif %}>Alle Status</option>
+          {% for status in status_options %}
+            <option value="{{ status.value }}"{% if filters.status == status.value %} selected{% endif %}>{{ status.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="vouchers-filter-type" class="form-label">Rabattart</label>
+        <select id="vouchers-filter-type" name="discount_type" class="form-input">
+          <option value="">Alle Rabattarten</option>
+          {% for discount_type in discount_types %}
+            <option value="{{ discount_type.value }}"{% if filters.discount_type == discount_type.value %} selected{% endif %}>
+              {{ discount_type.label }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="filter-actions">
+        <button type="submit" class="btn btn-secondary">Filtern</button>
+        {% if has_filters %}
+          <a href="{{ path('app_vouchers_index') }}" class="btn btn-secondary">Filter zuruecksetzen</a>
+        {% endif %}
+      </div>
+    </form>
+  </section>
+
+  <section class="card table-card" aria-labelledby="vouchers-table-heading">
+    <h2 id="vouchers-table-heading" class="sr-only">Liste der Gutscheine</h2>
+
+    {% if rows is empty %}
+      <p class="empty-state">Keine Gutscheine fuer die gewaehlten Filter gefunden.</p>
+    {% else %}
+      <div class="table-wrap">
+        <table class="responsive-table data-table">
+          <thead>
+            <tr>
+              <th scope="col">Code &amp; Notiz</th>
+              <th scope="col">Rabatt</th>
+              <th scope="col">Nutzung</th>
+              <th scope="col">Gueltigkeitszeitraum</th>
+              <th scope="col">Vorlage</th>
+              <th scope="col">Status</th>
+              <th scope="col">Aktionen</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              {% set voucher = row.voucher %}
+              {% set status_value = row.status.value %}
+              {% set status_badge = status_value == 'active'
+                ? 'badge-success'
+                : (status_value == 'scheduled' ? 'badge-info' : (status_value == 'inactive' ? 'badge-neutral' : 'badge-warning')) %}
+
+              <tr>
+                <td data-label="Code &amp; Notiz">
+                  <div class="audit-actor-cell">
+                    <strong class="tabular-nums">{{ voucher.code }}</strong>
+                    {% if voucher.note is not null %}
+                      <span class="form-hint">{{ voucher.note }}</span>
+                    {% endif %}
+                  </div>
+                </td>
+                <td data-label="Rabatt">
+                  <span class="badge badge-info tabular-nums">{{ row.discount_label }}</span>
+                </td>
+                <td data-label="Nutzung" class="tabular-nums">
+                  {% if voucher.maxUses is not null %}
+                    {{ voucher.usedCount }} / {{ voucher.maxUses }}
+                  {% else %}
+                    {{ voucher.usedCount }} / unbegrenzt
+                  {% endif %}
+                </td>
+                <td data-label="Gueltigkeitszeitraum" class="tabular-nums">
+                  {% if voucher.validFrom is not null and voucher.validUntil is not null %}
+                    {{ voucher.validFrom|date('d.m.Y', app_timezone) }} - {{ voucher.validUntil|date('d.m.Y', app_timezone) }}
+                  {% elseif voucher.validFrom is not null %}
+                    ab {{ voucher.validFrom|date('d.m.Y', app_timezone) }}
+                  {% elseif voucher.validUntil is not null %}
+                    bis {{ voucher.validUntil|date('d.m.Y', app_timezone) }}
+                  {% else %}
+                    Unbefristet
+                  {% endif %}
+                </td>
+                <td data-label="Vorlage">
+                  {{ row.template_label }}
+                </td>
+                <td data-label="Status">
+                  <span class="badge {{ status_badge }}">{{ row.status.label }}</span>
+                </td>
+                <td data-label="Aktionen">
+                  <div class="filter-actions">
+                    {% if can_edit %}
+                      <a href="{{ path('app_vouchers_edit', {id: voucher.id}) }}" class="btn btn-secondary btn-sm">Bearbeiten</a>
+                    {% endif %}
+
+                    {% if can_toggle %}
+                      <form method="post" action="{{ path('app_vouchers_toggle', {id: voucher.id}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('voucher_toggle_' ~ voucher.id) }}">
+                        <button type="submit" class="btn btn-secondary btn-sm">
+                          {{ voucher.active ? 'Deaktivieren' : 'Aktivieren' }}
+                        </button>
+                      </form>
+                    {% endif %}
+
+                    {% if can_delete %}
+                      <button
+                        type="button"
+                        class="btn btn-danger btn-sm"
+                        data-row-dialog-target="voucher-delete-dialog"
+                        data-row-action="{{ path('app_vouchers_delete', {id: voucher.id}) }}"
+                        data-row-csrf="{{ csrf_token('voucher_delete_' ~ voucher.id) }}"
+                        data-row-text-code="{{ voucher.code }}"
+                      >
+                        Loeschen
+                      </button>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <nav class="pagination" aria-label="Seitennavigation">
+        <p class="pagination-meta tabular-nums">
+          Seite {{ current_page }} von {{ total_pages }} ({{ total_entries }} {{ total_entries == 1 ? 'Gutschein' : 'Gutscheine' }})
+        </p>
+        {% if total_pages > 1 %}
+          <div class="pagination-actions">
+            {% if current_page > 1 %}
+              <a
+                href="{{ path('app_vouchers_index', base_filter_params|merge({page: current_page - 1})) }}"
+                class="btn btn-secondary btn-sm"
+              >
+                Zurueck
+              </a>
+            {% endif %}
+            {% if current_page < total_pages %}
+              <a
+                href="{{ path('app_vouchers_index', base_filter_params|merge({page: current_page + 1})) }}"
+                class="btn btn-secondary btn-sm"
+              >
+                Weiter
+              </a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </nav>
+    {% endif %}
+  </section>
+
+  {% if can_delete %}
+    <dialog id="voucher-delete-dialog" class="app-dialog" aria-labelledby="voucher-delete-dialog-title">
+      <form method="post" action="" class="stack-form">
+        <input type="hidden" name="_token" value="">
+
+        <div class="dialog-header">
+          <h2 id="voucher-delete-dialog-title" class="dialog-title">Gutschein loeschen</h2>
+        </div>
+
+        <p class="card-text">
+          Moechten Sie den Gutschein <strong class="tabular-nums" data-dialog-text="code"></strong> wirklich endgueltig
+          loeschen? Diese Aktion erfordert eine bestaetigte Identitaet (Step-Up).
+          {% if not step_up_active %}
+            Sie werden ggf. kurz zur Passwort-Bestaetigung weitergeleitet.
+          {% endif %}
+        </p>
+
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+{% endblock %}

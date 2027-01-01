@@ -15,6 +15,11 @@ final class PermissionCatalog
     public const string PERMITS_CREATE = 'permits.create';
     public const string PERMITS_SUSPEND = 'permits.suspend';
     public const string PERMITS_PRINT = 'permits.print';
+    public const string VOUCHERS_MANAGE = 'vouchers.manage';
+    public const string VOUCHERS_VIEW = 'vouchers.view';
+    public const string VOUCHERS_CREATE = 'vouchers.create';
+    public const string VOUCHERS_SUSPEND = 'vouchers.suspend';
+    public const string VOUCHERS_DELETE = 'vouchers.delete';
     public const string FINANCE_MARK_PAID = 'finance.mark_paid';
     public const string PRIVACY_EMAILS_VIEW = 'privacy.emails.view';
     public const string PRIVACY_FINANCE_VIEW = 'privacy.finance.view';
@@ -206,37 +211,37 @@ final class PermissionCatalog
 
             // Gutscheine
             new PermissionDefinition(
-                key: 'vouchers.manage',
+                key: self::VOUCHERS_MANAGE,
                 group: 'Gutscheine',
                 label: 'Vollzugriff auf Gutscheine (Sammelrecht)',
                 hint: 'Umfasst das Ansehen, Erstellen, Aktivieren/Deaktivieren und Loeschen von Gutscheinen.',
                 impliedKeys: [
-                    'vouchers.view',
-                    'vouchers.create',
-                    'vouchers.suspend',
-                    'vouchers.delete',
+                    self::VOUCHERS_VIEW,
+                    self::VOUCHERS_CREATE,
+                    self::VOUCHERS_SUSPEND,
+                    self::VOUCHERS_DELETE,
                 ],
             ),
             new PermissionDefinition(
-                key: 'vouchers.view',
+                key: self::VOUCHERS_VIEW,
                 group: 'Gutscheine',
                 label: 'Gutschein-Uebersicht ansehen',
                 hint: 'Erlaubt die Einsicht aller vorhandenen Gutscheincodes und Einloesungen.',
             ),
             new PermissionDefinition(
-                key: 'vouchers.create',
+                key: self::VOUCHERS_CREATE,
                 group: 'Gutscheine',
                 label: 'Neue Gutscheine erzeugen',
                 hint: 'Erlaubt das Anlegen neuer Wert- oder Einmalgutscheine.',
             ),
             new PermissionDefinition(
-                key: 'vouchers.suspend',
+                key: self::VOUCHERS_SUSPEND,
                 group: 'Gutscheine',
                 label: 'Gutscheine aktivieren und deaktivieren',
                 hint: 'Erlaubt das Sperren oder Freigeben bestehender Gutscheine.',
             ),
             new PermissionDefinition(
-                key: 'vouchers.delete',
+                key: self::VOUCHERS_DELETE,
                 group: 'Gutscheine',
                 label: 'Gutscheine unwiderruflich loeschen',
                 hint: 'Erlaubt das endgueltige Entfernen nicht benoetigter Gutscheine.',
@@ -517,10 +522,10 @@ final class PermissionCatalog
                     'template.std_14',
                     'template.std_30',
                     'template.std_7',
-                    'vouchers.create',
-                    'vouchers.delete',
-                    'vouchers.suspend',
-                    'vouchers.view',
+                    self::VOUCHERS_CREATE,
+                    self::VOUCHERS_DELETE,
+                    self::VOUCHERS_SUSPEND,
+                    self::VOUCHERS_VIEW,
                     'permits.export.active',
                     'permits.export.future',
                     'permits.export.expired',
@@ -551,9 +556,9 @@ final class PermissionCatalog
                     'template.std_14',
                     'template.std_30',
                     'template.std_7',
-                    'vouchers.create',
-                    'vouchers.suspend',
-                    'vouchers.view',
+                    self::VOUCHERS_CREATE,
+                    self::VOUCHERS_SUSPEND,
+                    self::VOUCHERS_VIEW,
                     'permits.export.active',
                     'permits.export.future',
                     'permits.export.active_future',

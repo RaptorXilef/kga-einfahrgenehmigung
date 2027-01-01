@@ -10,6 +10,12 @@ controllers_permit:
         namespace: App\Permit\Infrastructure\Http\Controller
     type: attribute
 
+controllers_voucher:
+    resource:
+        path: ../src/Voucher/Infrastructure/Http/Controller/
+        namespace: App\Voucher\Infrastructure\Http\Controller
+    type: attribute
+
 controllers_system:
     resource:
         path: ../src/System/Infrastructure/Http/Controller/

@@ -1,0 +1,246 @@
+{% extends 'layout/app.html.twig' %}
+
+{% set is_edit = mode == 'edit' %}
+
+{% block title %}{{ is_edit ? 'Gutschein bearbeiten' : 'Neuer Gutschein' }} - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}{{ is_edit ? 'Gutschein bearbeiten' : 'Neuer Gutschein' }}{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">{{ is_edit ? 'Gutschein bearbeiten' : 'Neuen Gutschein anlegen' }}</h1>
+      <p class="page-subtitle">
+        {% if is_edit %}
+          Code und Rabattart bleiben fuer eine lueckenlose Abrechnung unveraenderlich.
+        {% else %}
+          Erstellen Sie einen einzelnen Gutscheincode oder bis zu {{ max_batch_size }} Codes im Stapel.
+        {% endif %}
+      </p>
+    </div>
+
+    <div class="filter-actions">
+      <a href="{{ path('app_vouchers_index') }}" class="btn btn-secondary">Zurueck zur Uebersicht</a>
+    </div>
+  </header>
+
+  <section class="card permit-apply-card">
+    {% if errors is not empty %}
+      <div class="flash-banner flash-danger" role="alert">
+        <ul class="error-list">
+          {% for error in errors %}
+            <li>{{ error }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    <form method="post" class="stack-form" data-voucher-form data-unsaved-changes>
+      <input type="hidden" name="_token" value="{{ csrf_token(csrf_token_id) }}">
+
+      {% if is_edit and voucher is not null %}
+        <dl class="meta-list">
+          <div class="meta-row">
+            <dt>Gutscheincode</dt>
+            <dd class="tabular-nums">{{ voucher.code }}</dd>
+          </div>
+          <div class="meta-row">
+            <dt>Rabatt</dt>
+            <dd class="tabular-nums">{{ discount_label }}</dd>
+          </div>
+          <div class="meta-row">
+            <dt>Bisherige Einloesungen</dt>
+            <dd class="tabular-nums">{{ voucher.usedCount }}</dd>
+          </div>
+        </dl>
+      {% else %}
+        <fieldset class="form-section">
+          <legend class="form-section-title">1. Code &amp; Erstellung</legend>
+
+          <div class="form-grid-2">
+            <div class="form-field" data-voucher-custom-code-field>
+              <label for="voucher-code" class="form-label">Eigener Code (optional)</label>
+              <input
+                id="voucher-code"
+                name="code"
+                type="text"
+                value="{{ form_data.code }}"
+                class="form-input"
+                maxlength="50"
+                autocomplete="off"
+                placeholder="Leer lassen fuer automatische Erzeugung"
+                data-voucher-custom-code-input
+              >
+              <p class="form-hint">Nur fuer Einzel-Gutscheine (3-50 Zeichen, Grossbuchstaben/Ziffern/-/_).</p>
+            </div>
+
+            <div class="form-field">
+              <label for="voucher-batch-count" class="form-label">Anzahl (Stapel 1-{{ max_batch_size }})</label>
+              <input
+                id="voucher-batch-count"
+                name="batch_count"
+                type="number"
+                min="1"
+                max="{{ max_batch_size }}"
+                value="{{ form_data.batch_count }}"
+                class="form-input tabular-nums"
+                data-voucher-batch-count-input
+                required
+              >
+              <p class="form-hint">Bei Anzahl &gt; 1 werden automatisch eindeutige Codes erzeugt.</p>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="voucher-prefix" class="form-label">Praefix fuer automatisch erzeugte Codes</label>
+            <input
+              id="voucher-prefix"
+              name="prefix"
+              type="text"
+              value="{{ form_data.prefix }}"
+              class="form-input"
+              maxlength="20"
+              autocomplete="off"
+              placeholder="z. B. KGA oder SOMMER"
+            >
+            <p class="form-hint">Format: PRAEFIX-XXXX-XXXX (Standard: V).</p>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-section">
+          <legend class="form-section-title">2. Rabattart &amp; Wert</legend>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="voucher-discount-type" class="form-label">Rabattart</label>
+              <select
+                id="voucher-discount-type"
+                name="discount_type"
+                class="form-input"
+                data-voucher-discount-type
+                required
+              >
+                {% for type in discount_types %}
+                  <option value="{{ type.value }}"{% if form_data.discount_type == type.value %} selected{% endif %}>
+                    {{ type.label }}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div
+              class="form-field"
+              data-voucher-discount-value-field
+              {% if form_data.discount_type == 'free' %}hidden{% endif %}
+            >
+              <label for="voucher-discount-value" class="form-label" data-voucher-discount-value-label>
+                {% if form_data.discount_type == 'percent' %}
+                  Prozentrabatt (1-100 %)
+                {% else %}
+                  Festbetrag in EUR (z. B. 5,00)
+                {% endif %}
+              </label>
+              <input
+                id="voucher-discount-value"
+                name="discount_value"
+                type="text"
+                value="{{ form_data.discount_value }}"
+                class="form-input tabular-nums"
+                maxlength="20"
+                autocomplete="off"
+                placeholder="{{ form_data.discount_type == 'percent' ? 'z. B. 50' : 'z. B. 5,00' }}"
+                data-voucher-discount-value-input
+                {% if form_data.discount_type == 'free' %}disabled{% endif %}
+              >
+              <p class="form-hint" data-voucher-discount-value-hint>
+                {% if form_data.discount_type == 'percent' %}
+                  Ganze Zahl von 1 bis 100 Prozent.
+                {% else %}
+                  Wird von der regulaeren Gebuehr abgezogen (Minimum 0,00 EUR).
+                {% endif %}
+              </p>
+            </div>
+          </div>
+        </fieldset>
+      {% endif %}
+
+      <fieldset class="form-section">
+        <legend class="form-section-title">{{ is_edit ? 'Einstellungen & Gueltigkeit' : '3. Nutzung & Gueltigkeit' }}</legend>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="voucher-max-uses" class="form-label">Maximale Einloesungen (leer = unbegrenzt)</label>
+            <input
+              id="voucher-max-uses"
+              name="max_uses"
+              type="number"
+              min="{{ is_edit and voucher is not null and voucher.usedCount > 0 ? voucher.usedCount : 1 }}"
+              value="{{ form_data.max_uses }}"
+              class="form-input tabular-nums"
+              placeholder="Unbegrenzt"
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="voucher-allowed-template" class="form-label">Vorlagenbeschraenkung (optional)</label>
+            <select id="voucher-allowed-template" name="allowed_template_key" class="form-input">
+              <option value="">Alle Vorlagen erlaubt</option>
+              {% for option in template_options %}
+                <option value="{{ option.key }}"{% if form_data.allowed_template_key == option.key %} selected{% endif %}>
+                  {{ option.label }}{% if not option.isPublic %} (intern){% endif %}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="voucher-valid-from" class="form-label">Gueltig ab (optional)</label>
+            <input
+              id="voucher-valid-from"
+              name="valid_from"
+              type="date"
+              value="{{ form_data.valid_from }}"
+              class="form-input tabular-nums"
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="voucher-valid-until" class="form-label">Gueltig bis (optional)</label>
+            <input
+              id="voucher-valid-until"
+              name="valid_until"
+              type="date"
+              value="{{ form_data.valid_until }}"
+              class="form-input tabular-nums"
+            >
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="voucher-note" class="form-label">Interne Notiz (optional)</label>
+          <textarea
+            id="voucher-note"
+            name="note"
+            rows="3"
+            class="form-input"
+            maxlength="500"
+            placeholder="z. B. Arbeitseinsatz Fruehjahr oder Vorstandsbeschluss"
+          >{{ form_data.note }}</textarea>
+        </div>
+
+        <label class="checkbox-item">
+          <input type="checkbox" name="is_active" value="1"{% if form_data.is_active %} checked{% endif %}>
+          <span>Gutschein ist aktiv und einloesbar</span>
+        </label>
+      </fieldset>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">
+          {{ is_edit ? 'Aenderungen speichern' : 'Gutschein anlegen' }}
+        </button>
+        <a href="{{ path('app_vouchers_index') }}" class="btn btn-secondary">Abbrechen</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

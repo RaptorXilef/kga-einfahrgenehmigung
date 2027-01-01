@@ -21,8 +21,11 @@ use App\Permit\Infrastructure\Persistence\Entity\PermitEntity;
 use App\SharedKernel\Domain\LicensePlate;
 use App\SharedKernel\Domain\PlotNumber;
 use App\SharedKernel\Domain\Time\AppTimezone;
+use App\SharedKernel\Domain\VoucherCode;
 use App\Tests\Functional\DatabaseWebTestCase;
 use App\Tests\Support\Doctrine\SqlQueryCounter;
+use App\Voucher\Domain\VoucherDiscountType;
+use App\Voucher\Infrastructure\Persistence\Entity\VoucherEntity;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -272,6 +275,54 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
             $lookupQueriesWith2,
             $counter->getCount(),
             'Expected delta === 0 SQL queries on POST /permits/lookup when scaling from 2 to 8 permits.',
+        );
+
+        // Voucher list (/vouchers) scaling guard: 2 vs. 8 vouchers -> delta === 0!
+        for ($i = 1; $i <= 2; ++$i) {
+            $this->entityManager->persist($this->makeVoucher($i));
+        }
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $counter->start();
+        $this->client->request('GET', '/vouchers');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $vouchersQueriesWith2 = $counter->getCount();
+        self::assertLessThanOrEqual(5, $vouchersQueriesWith2);
+
+        for ($i = 3; $i <= 8; ++$i) {
+            $this->entityManager->persist($this->makeVoucher($i));
+        }
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $counter->start();
+        $this->client->request('GET', '/vouchers');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame(
+            $vouchersQueriesWith2,
+            $counter->getCount(),
+            'Expected delta === 0 SQL queries on /vouchers when scaling from 2 to 8 vouchers.',
+        );
+    }
+
+    private function makeVoucher(int $index): VoucherEntity
+    {
+        return new VoucherEntity(
+            id: Uuid::v4()->toRfc4122(),
+            code: VoucherCode::fromString(sprintf('NP4A-%04d', $index)),
+            discountType: VoucherDiscountType::PERCENT,
+            discountValue: 25,
+            maxUses: 10,
+            validFrom: null,
+            validUntil: null,
+            allowedTemplateKey: null,
+            isActive: true,
+            note: 'N+1 Guard Voucher '.$index,
+            createdByUserId: null,
+            now: $this->clock->now(),
         );
     }
 

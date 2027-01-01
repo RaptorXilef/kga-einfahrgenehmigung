@@ -130,6 +130,7 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
             '/check',
             '/permits',
             '/permit',
+            '/vouchers',
             '/checkout',
             '/success',
             '/forgot-password',

@@ -34,6 +34,20 @@ test.describe('Public permit application progressive disclosure and live price p
     await expect(plateInput).not.toHaveAttribute('required', '');
     await expect(priceDisplay).toContainText('10,00');
 
+    // Apply seeded 50% voucher KGA-TEST-50 -> LKW 10,00 EUR drops to 5,00 EUR with discount row visible
+    await page.locator('[data-voucher-code-input]').fill('KGA-TEST-50');
+    const voucherPreviewPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/permit/price-preview') && res.request().method() === 'POST'
+    );
+    await page.locator('[data-voucher-apply-btn]').click();
+    const voucherPreviewResponse = await voucherPreviewPromise;
+    expect(voucherPreviewResponse.status()).toBe(200);
+
+    await expect(priceDisplay).toContainText('5,00');
+    await expect(page.locator('[data-preview-discount-wrap]')).toBeVisible();
+    await expect(page.locator('[data-preview-discount]')).toContainText('-5,00');
+    await expect(page.locator('[data-voucher-feedback]')).toContainText('50 % Rabatt');
+
     await guard.assertZeroErrors();
   });
 });

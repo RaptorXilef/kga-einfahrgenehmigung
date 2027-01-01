@@ -64,13 +64,15 @@ Seit Phase 3C nutzt `PermissionCatalog` explizite Klassenkonstanten fuer die akt
 
 ### Gutscheine (5 Schluessel)
 
-| Schluessel         | Bezeichnung                              | Beschreibung                                                                          | Implizierte Rechte / Besonderheiten                                       |
-| ------------------ | ---------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `vouchers.manage`  | Vollzugriff auf Gutscheine (Sammelrecht) | Umfasst das Ansehen, Erstellen, Aktivieren/Deaktivieren und Loeschen von Gutscheinen. | `vouchers.view`, `vouchers.create`, `vouchers.suspend`, `vouchers.delete` |
-| `vouchers.view`    | Gutschein-Uebersicht ansehen             | Erlaubt die Einsicht aller vorhandenen Gutscheincodes und Einloesungen.               | -                                                                         |
-| `vouchers.create`  | Neue Gutscheine erzeugen                 | Erlaubt das Anlegen neuer Wert- oder Einmalgutscheine.                                | -                                                                         |
-| `vouchers.suspend` | Gutscheine aktivieren und deaktivieren   | Erlaubt das Sperren oder Freigeben bestehender Gutscheine.                            | -                                                                         |
-| `vouchers.delete`  | Gutscheine unwiderruflich loeschen       | Erlaubt das endgueltige Entfernen nicht benoetigter Gutscheine.                       | -                                                                         |
+Seit Phase 4A definiert `PermissionCatalog` explizite Klassenkonstanten fuer alle fuenf Gutscheinrechte: `VOUCHERS_MANAGE`, `VOUCHERS_VIEW`, `VOUCHERS_CREATE`, `VOUCHERS_SUSPEND` und `VOUCHERS_DELETE`.
+
+| Schluessel         | Bezeichnung                              | Beschreibung                                                                          | Implizierte Rechte / Besonderheiten                                                                                                                    |
+| ------------------ | ---------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `vouchers.manage`  | Vollzugriff auf Gutscheine (Sammelrecht) | Umfasst das Ansehen, Erstellen, Aktivieren/Deaktivieren und Loeschen von Gutscheinen. | `vouchers.view`, `vouchers.create`, `vouchers.suspend`, `vouchers.delete`                                                                              |
+| `vouchers.view`    | Gutschein-Uebersicht ansehen             | Erlaubt die Einsicht aller vorhandenen Gutscheincodes und Einloesungen.               | Schaltet `GET /vouchers` sowie den Sidebar-Eintrag **Gutscheine -> Alle Gutscheine** frei                                                              |
+| `vouchers.create`  | Neue Gutscheine erzeugen                 | Erlaubt das Anlegen neuer Wert- oder Einmalgutscheine.                                | Schaltet `GET\|POST /vouchers/create`, `GET\|POST /vouchers/{id}/edit` sowie den Sidebar-Eintrag **Gutscheine -> Neuer Gutschein** frei                |
+| `vouchers.suspend` | Gutscheine aktivieren und deaktivieren   | Erlaubt das Sperren oder Freigeben bestehender Gutscheine.                            | Schaltet `POST /vouchers/{id}/toggle` (Aktivieren/Deaktivieren) frei                                                                                   |
+| `vouchers.delete`  | Gutscheine unwiderruflich loeschen       | Erlaubt das endgueltige Entfernen nicht benoetigter Gutscheine.                       | Schaltet `POST /vouchers/{id}/delete` (inkl. `<dialog id="voucher-delete-dialog">`) frei; erfordert zusaetzlich eine gueltige **Step-Up-Bestaetigung** |
 
 ### Finanzen (7 Schluessel)
 
@@ -163,3 +165,7 @@ Die reine Domain-Klasse `App\Identity\Domain\AccessPolicy` erzwingt saemtliche S
    - Die Seitenleiste (`Genehmigungen`) und die Dashboard-Widgets (**Schnellsuche: Kennzeichen <-> Parzelle**, Live-Kennzahlenkarten, Button **Neue Genehmigung**) rendern streng bedingt nach `permits.view` bzw. `permits.create`; es entstehen keine sichtbaren Links oder Schaltflaechen auf HTTP `403`.
    - `AdminPermitController` prueft auf jedem schreibenden Endpunkt die zugehoerige Berechtigung, CSRF-Tokens und Domain-Policies (`PermitLifecyclePolicy`). Die destruktiven Aktionen `POST /permits/{id}/cancel` (`permits.suspend`) und `POST /permits/{id}/anonymize` (`permits.manage`) erzwingen zusaetzlich eine gueltige Step-Up-Bestaetigung (`StepUpGuardInterface::requireOrRedirect()`).
    - Ohne `privacy.emails.view` werden E-Mail-Adressen via `PermitLookupService::maskEmail()` gekuerzt; ohne `privacy.finance.view` werden Betraege als `***` ausgegeben.
+8. **Strikte RBAC-Sichtbarkeit & Step-Up in der Gutscheinverwaltung (`/vouchers*`, Phase 4A):**
+   - Die Seitenleiste (**Gutscheine**) zeigt **Alle Gutscheine** (`/vouchers`) nur mit `vouchers.view` und **Neuer Gutschein** (`/vouchers/create`) nur mit `vouchers.create` (0 sichtbare HTTP-403-Links).
+   - `AdminVoucherController` prueft auf jedem Endpunkt `#[IsGranted(...)]` sowie CSRF-Tokens (`voucher_create`, `voucher_edit_<id>`, `voucher_toggle_<id>`, `voucher_delete_<id>`). Die endgueltige Loeschung `POST /vouchers/{id}/delete` (`vouchers.delete`) erzwingt zusaetzlich eine gueltige **Step-Up-Bestaetigung** (`StepUpGuardInterface::requireOrRedirect()`).
+   - Aktionsschaltflaechen in `templates/voucher/admin_list.html.twig` werden ueber `can_create`, `can_edit`, `can_toggle` und `can_delete` streng bedingt gerendert.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Permit\Infrastructure\Http\Controller;
 
 use App\Contracts\Reporting\PermitPdfRendererInterface;
+use App\Contracts\Voucher\VoucherRedemptionException;
 use App\Permit\Application\OpeningHoursDisplayFormatter;
 use App\Permit\Application\PermitPdfDataBuilder;
 use App\Permit\Application\PublicPermitVerificationService;
@@ -56,7 +57,14 @@ final class PermitVerificationController extends AbstractController
                 return $this->redirectToRoute('app_permit_verify', [], Response::HTTP_SEE_OTHER);
             }
 
-            $permit = $this->verificationService->verifyByToken($rawToken);
+            try {
+                $permit = $this->verificationService->verifyByToken($rawToken);
+            } catch (VoucherRedemptionException $e) {
+                $this->addFlash('danger', $e->getMessage());
+
+                return $this->redirectToRoute('app_permit_verify', [], Response::HTTP_SEE_OTHER);
+            }
+
             if ($permit === null) {
                 $this->addFlash('danger', 'Der Bestaetigungslink ist ungueltig, bereits verwendet oder abgelaufen.');
 
@@ -126,7 +134,20 @@ final class PermitVerificationController extends AbstractController
             return $response;
         }
 
-        $permit = $this->verificationService->verifyByShortCode($email, $rawCode);
+        try {
+            $permit = $this->verificationService->verifyByShortCode($email, $rawCode);
+        } catch (VoucherRedemptionException $e) {
+            $response = $this->render('permit/verify.html.twig', [
+                'association_name' => $this->associationName,
+                'has_pending_submission' => true,
+                'error_message' => $e->getMessage(),
+                'email_value' => $rawEmail,
+            ]);
+            $response->setStatusCode(Response::HTTP_CONFLICT);
+
+            return $response;
+        }
+
         if ($permit === null) {
             $response = $this->render('permit/verify.html.twig', [
                 'association_name' => $this->associationName,
@@ -189,6 +210,10 @@ final class PermitVerificationController extends AbstractController
             'plot_number' => $permit->getPlotNumber() ?? '---',
             'license_plate' => $permit->getLicensePlate() ?? 'Ohne festes Kennzeichen',
             'price_formatted' => $priceFormatted,
+            'voucher_code' => $permit->getVoucherCode(),
+            'discount_cents' => $permit->getDiscountCents(),
+            'discount_formatted' => MoneyCents::fromCents($permit->getDiscountCents())->toEuroFormatted(),
+            'base_price_formatted' => MoneyCents::fromCents($permit->getPriceCents() + $permit->getDiscountCents())->toEuroFormatted(),
             'payment_status_label' => $permit->getPaymentStatus()->label(),
             'is_payment_settled' => $permit->getPaymentStatus()->isSettled(),
             'wire_reference' => $wireReference,

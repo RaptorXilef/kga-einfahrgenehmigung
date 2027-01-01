@@ -13,6 +13,7 @@ import { initSessionIdleGuard } from './ui/session-idle.ts';
 import { initTableRowDialogs } from './ui/table-row-dialogs.ts';
 import { initThemeSwitcher } from './ui/theme-switcher.ts';
 import { initUnsavedChangesGuard } from './ui/unsaved-changes.ts';
+import { initVoucherForm } from './ui/voucher-form.ts';
 
 function bootApplication(): void {
   initAppShell();
@@ -26,6 +27,7 @@ function bootApplication(): void {
   initPasskeys();
   initPermitApplyForm();
   initPowSolver();
+  initVoucherForm();
   document.documentElement.dataset.appReady = 'true';
 }
 
