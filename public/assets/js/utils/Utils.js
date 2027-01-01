@@ -1,2 +1,0 @@
-export function debounce(t,e=250){let n;const o=function(...o){clearTimeout(n),n=setTimeout(()=>t.apply(this,o),e)};return o.cancel=()=>clearTimeout(n),o}export function throttle(t,e){let n;return function(...o){n||(t.apply(this,o),n=!0,setTimeout(()=>n=!1,e))}}
-//# sourceMappingURL=Utils.js.map
