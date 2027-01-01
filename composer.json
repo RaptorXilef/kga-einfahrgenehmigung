@@ -289,6 +289,10 @@
     "cache-clear": [
       "@putenv XDEBUG_MODE=off",
       "php bin/console cache:clear"
+    ],
+    "generate-secret-key": [
+      "@putenv XDEBUG_MODE=off",
+      "php -r \"echo bin2hex(random_bytes(32)), PHP_EOL;\""
     ]
   },
   "extra": {
