@@ -11,4 +11,6 @@ interface SecretEncryptorInterface
     public function decrypt(string $ciphertext): string;
 
     public function isValidCiphertext(string $value): bool;
+
+    public function needsReencryption(string $ciphertext): bool;
 }

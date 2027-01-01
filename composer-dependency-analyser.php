@@ -37,7 +37,6 @@ return (new Configuration())
     ->ignoreErrorsOnPackage('symfony/mailer', [ErrorType::UNUSED_DEPENDENCY])
     ->ignoreErrorsOnPackage('symfony/mime', [ErrorType::UNUSED_DEPENDENCY])
     ->ignoreErrorsOnPackage('symfony/security-csrf', [ErrorType::UNUSED_DEPENDENCY])
-    ->ignoreErrorsOnPackage('symfony/service-contracts', [ErrorType::UNUSED_DEPENDENCY])
     // Runtime CBOR codec required by web-auth/webauthn-lib in --no-dev prod builds.
     ->ignoreErrorsOnPackage('spomky-labs/cbor-php', [ErrorType::UNUSED_DEPENDENCY])
 ;

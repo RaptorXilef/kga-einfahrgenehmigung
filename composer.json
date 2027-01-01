@@ -157,6 +157,10 @@
       "@putenv XDEBUG_MODE=off",
       "@php scripts/check-css-tokens.php"
     ],
+    "check-ascii": [
+      "@putenv XDEBUG_MODE=off",
+      "@php scripts/check-ascii.php"
+    ],
     "check-deps": [
       "@putenv XDEBUG_MODE=off",
       "@php vendor/bin/composer-dependency-analyser --config=composer-dependency-analyser.php"

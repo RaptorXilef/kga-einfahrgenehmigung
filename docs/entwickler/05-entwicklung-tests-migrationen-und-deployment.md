@@ -8,7 +8,7 @@
 
 ## Architektur (Vertical Slice Architecture & DDD)
 
-- `src/SharedKernel/`: Gemeinsame Value Objects (`PermitCode`, Zeit-/Clock-Interfaces), globale HTTP-Security-Header.
+- `src/SharedKernel/`: Gemeinsame Clean-Room-Value-Objects (`PermitCode`, `LicensePlate`, `PlotNumber`, `MoneyCents`, `EmailAddress`, `VoucherCode`), `#[EncryptedField]`, versionierte AES-256-GCM-Key-Ring-Verschluesselung (`EncryptionKeyParser`, `Aes256GcmSecretEncryptor`), `HmacBlindIndexService`, `DoctrineFieldEncryptionListener`, `SecretRotationService`, Zeit-/Clock-Interfaces sowie globale HTTP-Security-Header.
 - `src/Contracts/`: Schlanke Ports/Interfaces fuer Kommunikation zwischen Slices (erzwungen durch `deptrac.yaml`).
 - `src/Identity/`: Benutzer, Rollen, Berechtigungen, bcrypt-`$2y$12$`-kompatibler Login, GD-Avatare, CLI-Bootstrap, sowie in Folgephasen MFA (TOTP/Passkeys), Step-Up und Magic-Link-Auth.
 - `src/Permit/`: Einfahrgenehmigungen, Tarife, Oeffnungs-/Ruhezeiten, Feiertagslogik, oeffentliches Formular, `/embed`, `/verify`, `/check`.
@@ -57,13 +57,19 @@ Jede Migration unter `migrations/` muss idempotent (`tablesExist(...)`) sein und
   - `last_used_at DATETIME DEFAULT NULL` (UTC)
 - **Keine SQL-`DEFAULT`-Werte auf `TEXT`/`LONGTEXT`/`CLOB`-Spalten.**
 
-## Umgebungsvariablen (Phase 1B-1 & 1B-2)
+### Phase 2A: `0` Datenbank-Migrationen
+
+Phase 2A (SharedKernel-Value-Objects, versionierter AES-256-GCM-Key-Ring, HMAC-Blind-Index, `#[EncryptedField]`, `DoctrineFieldEncryptionListener`, Schluesselrotation inkl. CLI und `scripts/check-ascii.php`) benoetigt **0 Datenbank-Migrationen** und arbeitet direkt auf der bestehenden Spalte `users.totp_secret_encrypted`.
+
+## Umgebungsvariablen (Phase 1B-1, 1B-2 & 2A)
 
 Konfiguriert in `.env` (leere/neutrale Vorgaben), `.env.test` (Test-Platzhalter) und `config/services.yaml`:
 
 | Variable                           | Standard (`.env`)          | Zweck                                                                                                                                                                                                                                       |
 | ---------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENCRYPTION_KEY`               | _(leer)_                   | 32-Byte-Schluessel fuer `Aes256GcmSecretEncryptor` (`base64:<32-Byte-Base64>` oder `64` Hex-Zeichen). Ohne gueltigen Wert fail-closed (`CryptoException`).                                                                                  |
+| `APP_ENCRYPTION_KEY`               | _(leer)_                   | Aktiver 32-Byte-Schluessel fuer `Aes256GcmSecretEncryptor` (`base64:<32-Byte-Base64>` oder `64` Hex-Zeichen) und HKDF-Basis fuer `HmacBlindIndexService`. Ohne gueltigen Wert fail-closed (`CryptoException`).                              |
+| `APP_ENCRYPTION_PREVIOUS_KEYS`     | _(leer)_                   | Optionale kommagetrennte Liste frueherer 32-Byte-Schluessel fuer nahtlose Schluesselrotation (`decrypt()` und `computeAllForLookup()` in `HmacBlindIndexService`).                                                                          |
+| `APP_BLIND_INDEX_KEY`              | _(leer)_                   | Optionaler dedizierter 32-Byte-Schluessel fuer `HmacBlindIndexService` (ueberschreibt HKDF-Ableitung aus `APP_ENCRYPTION_KEY`).                                                                                                             |
 | `APP_SESSION_IDLE_TIMEOUT`         | `1800`                     | Maximale Inaktivitaetsdauer in Sekunden (30 Minuten) bis zum automatischen Sliding-Logout.                                                                                                                                                  |
 | `APP_SESSION_IDLE_WARNING_SECONDS` | `120`                      | Vorwarnzeit in Sekunden (2 Minuten) vor Ablauf fuer den `<dialog id="session-idle-dialog">`.                                                                                                                                                |
 | `APP_STEP_UP_TTL_SECONDS`          | `600`                      | Gueltigkeitsdauer einer Passwort- oder Passkey-Step-Up-Bestaetigung in Sekunden (10 Minuten).                                                                                                                                               |
@@ -83,6 +89,27 @@ Alternativ erzeugt `php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"` einen 64
 
 - Fuer WebAuthn Passkeys in `.env.prod.local` zwingend `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_NAME` und `WEBAUTHN_ALLOWED_ORIGINS` (`https://`-Origin) hinterlegen. Ohne gueltige Werte verweigert `WebAuthnService` die Zeremonien fail-closed mit HTTP `503`.
 - **Runtime-Abhaengigkeit (`composer.json`):** `spomky-labs/cbor-php` (`^3.5`) wurde von `require-dev` nach `require` hochgestuft, da `web-auth/webauthn-lib` den CBOR-Codec zur Laufzeit auch in `--no-dev`-Produktions-Builds benoetigt (in `composer-dependency-analyser.php` dokumentiert).
+- **Bereinigung (`composer-dependency-analyser.php`):** Der fruehere `UNUSED_DEPENDENCY`-Ignore fuer `symfony/service-contracts` wurde entfernt, da `ResetInterface` nun aktiv von `DoctrineFieldEncryptionListener` genutzt wird.
+
+## Schluesselrotation-Workflow (`app:security:rotate-encryption-key`)
+
+Um `APP_ENCRYPTION_KEY` ohne Ausfallzeit und ohne Datenverlust zu wechseln:
+
+1. Alten Wert von `APP_ENCRYPTION_KEY` an `APP_ENCRYPTION_PREVIOUS_KEYS` in `.env.prod.local` anhaengen (kommagetrennt bei mehreren Alt-Schluesseln).
+2. Neuen 32-Byte-Schluessel als `APP_ENCRYPTION_KEY` setzen und Cache leeren (`composer cache-clear` bzw. `php bin/console cache:clear`).
+3. Pflicht-Prueflauf ohne Schreibzugriff ausfuehren:
+
+```text
+php bin/console app:security:rotate-encryption-key --dry-run
+```
+
+4. Bei `0` Fehlern die atomare Neuverschluesselung ausfuehren:
+
+```text
+php bin/console app:security:rotate-encryption-key --execute
+```
+
+5. Optional zweiten `--dry-run` ausfuehren (muss `0` zu rotierende Eintraege melden), danach kann der Alt-Schluessel aus `APP_ENCRYPTION_PREVIOUS_KEYS` entfernt werden (bei laufender Blind-Index-Suche erst nach Re-Indexierung der betroffenen Spalten).
 
 ## CLI-Kommando: `app:identity:bootstrap-superadmin`
 
@@ -108,6 +135,7 @@ Das Kommando erzwingt die Passwort-Mindestlaenge von 12 Zeichen (`AccessPolicy::
 - Gezielter Einzeltest: `composer test-single <pfad>`
 - Intelligenter Auto-Fixer (geaenderte Dateien): `composer fix` (Optionen: `--no-rector`, `--all`, `--with-twig`)
 - Biome-Pruefung (Frontend & Markdown): `npm run chk:biome` (`--error-on-warnings`, 0 Warnungen)
+- ASCII-Pruefung (`scripts/check-ascii.php`): `composer check-ascii` (abhaengigkeitsfreier Validator, ersetzt ad-hoc `php -r`-Aufrufe). Prueft standardmaessig rekursiv alle `*.md`-Dateien unter `docs/` (versteckte Ordner werden uebersprungen) oder explizite Datei-/Ordner-Argumente auf strenges ASCII (`TAB`, `LF`, `CR`, `0x20-0x7E`). Exit-Codes: `0` (OK), `1` (Verstoesse), `2` (ungueltiger Pfad).
 - Mutation-Testing:
   - Vollstaendig: `composer test-mutation` (ruft `scripts/test-mutation.php` auf)
   - Diff-basiert: `composer test-mutation-diff` (ruft `scripts/test-mutation.php --diff` auf)
@@ -132,15 +160,17 @@ Unter Windows kann der gemeinsam genutzte CLI-OPcache (`opcache.enable_cli=1`) d
 - **ParaTest-Worker-Isolation (`TEST_TOKEN`):** `App\Kernel::getCacheDir()` trennt Cache-Ordner (`var/cache/test_w<token>`), SQLite-Datei (`%kernel.cache_dir%/data_test.db`), Cache-Prefix und Monolog-Logs strikt pro Worker.
 - **SQLite-Template-DB-Copy:** `tests/Functional/DatabaseWebTestCase.php` erzeugt pro Worker einmalig eine Schema-Hash-gebundene SQLite-Vorlage (`<dbPath>.<sha256-16>.template.db`) und setzt Datenbanken zwischen Tests per `copy()` zurueck. Fuer MariaDB (`composer test-mariadb`) und `:memory:` greift `TestDatabaseCleaner::dropAllTables()`.
 - **E2E-Bootstrap (`scripts/e2e-bootstrap.php`):** Legt neben dem Superadmin (`admin` via `app:identity:bootstrap-superadmin`, mit real AES-256-GCM-verschluesseltem deterministischem TOTP-Secret und 4 Notfall-Codes) sowie dem Standard-Testbenutzer `inspector` (`role_inspector`, ohne MFA) vier dedizierte Superadmin-Konten (`admin_light`, `admin_dark`, `admin_mobile`, `admin_passkey`) mit eigenen TOTP-Secrets in der isolierten E2E-SQLite-Datenbank an. So werden 30-Sekunden-TOTP-Replay-Kollisionen zwischen parallelen/aufeinanderfolgenden Playwright-Specs ausgeschlossen. `APP_ENCRYPTION_KEY` wird aus Umgebung oder `.env.test` geladen.
-- **Guard-, Phase-1A-, Phase-1B-1- & Phase-1B-2-Suites:**
+- **Guard-, Phase-1A-, Phase-1B-1-, Phase-1B-2- & Phase-2A-Suites:**
   - `SecurityHardeningTest` (Header inkl. `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, `/login/2fa`, `/account/security`, `/account/step-up`, HTTP `401` JSON + `no-store` fuer anonyme `POST /api/session/keepalive`, HTTP `403` + `no-store` fuer `POST /login/passkey/options` ohne gueltiges CSRF-Token, Twig-CSP-Scan, 0 `<dialog>` in Tabellen)
   - `MigrationsSchemaSyncTest`
   - `NPlusOneQueryGuardTest` (auch in `scripts/test-mariadb.php`)
   - `tests/Functional/Identity/Phase1AWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php`)
   - `tests/Functional/Identity/Phase1B1SecurityWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php`)
   - `tests/Functional/Identity/Phase1B2PasskeyWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php`)
+  - `tests/Functional/SharedKernel/Phase2AEncryptionAndRotationWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php` Smoke-Liste; prueft CLI `--dry-run` / `--execute`, Idempotenz, Key-Ring-Rotation `v1:` -> `v2:<keyId8>:` und Blind-Index-Lookup)
   - `tests/Unit/Identity/Domain/*` (`AccessPolicyTest`, `Base32CodecTest`, `EffectivePermissionsTest`, `MfaPolicyTest`, `PermissionCatalogTest`, `RecoveryCodeServiceTest`, `RoleIdTest`, `SafeRedirectPathTest`, `TotpGeneratorTest`, `UsernameTest`)
-  - `tests/Unit/SharedKernel/Infrastructure/Crypto/Aes256GcmSecretEncryptorTest.php`
+  - `tests/Unit/SharedKernel/Domain/*` (`EmailAddressTest`, `LicensePlateTest`, `MoneyCentsTest`, `PlotNumberTest`, `VoucherCodeTest`)
+  - `tests/Unit/SharedKernel/Infrastructure/Crypto/*` (`Aes256GcmSecretEncryptorTest` inkl. Key-Ring/`needsReencryption`, `DoctrineFieldEncryptionListenerTest`, `HmacBlindIndexServiceTest`)
   - `tests/Frontend/app-shell.test.ts`, `tests/Frontend/session-idle.test.ts` und `tests/Frontend/passkeys.test.ts`
   - `accessibility-axe.spec.ts` (Light & Dark WCAG 2.1 AA), `mobile-overflow.spec.ts` (`360px`), `security-mfa-and-idle.spec.ts` (realer TOTP-Login, `/account/security`, Idle-Warndialog + `POST /api/session/keepalive`, `BroadcastChannel`-Multi-Tab-Logout) und `passkeys-webauthn.spec.ts` (realer Chromium-CDP-Virtual-Authenticator `ctap2`/`internal` auf `http://localhost:8089`: Registrierung, Axe-Audit, passwortloser Login direkt zu `/dashboard` ohne `/login/2fa`, Passkey-Step-Up und Loeschung via `#passkey-delete-dialog`).
 

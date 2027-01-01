@@ -19,11 +19,14 @@ Die **KGA Einfahrgenehmigung v1.0.0** loest die bestehende Legacy-Anwendung (v0.
    - **Ueberweisung** mit Kontoauszugs-Import: **Berliner Sparkasse `CAMT.052/053 XML`**, **`CSV-CAMT V8`** sowie generischer **CSV-Fallback** (inkl. optionalem Legacy-6-Zeichen-Suffix-Matching hinter Config-Flag).
    - **PayPal REST v2** als optionale Online-Zahlungsart.
    - **Mollie** als weiterer Zahlungsdienstleister (SEPA-Lastschrift standardmaessig deaktiviert; eigenes Mollie-Dokument ist fuer Phase 5 geplant).
-5. **Vereinheitlichtes Audit-Log (Phase 6):**
-   - Einheitliches Protokoll mit Akteur- und Rollen-Filterflags (`actor_type`, `actor_role_id/name`, `is_superadmin_event`).
-   - Superadmin-Eintraege bleiben standardmaessig verborgen, sofern kein Superadmin zugreift oder das explizite Recht `system.audit.view_superadmin` (vom Wildcard `*` und `system.manage` ausgeschlossen) vergeben wurde.
-6. **Automatisierte Sicherungen (Phase 6):**
+5. **Aufteilung Phase 2 (`2A` / `2B`):**
+   - **Phase 2A (abgeschlossen):** Clean-Room-Value-Objects in `SharedKernel/Domain` (ohne Legacy-Platzhalter), versionierter AES-256-GCM-Key-Ring (`v1:`-Kompatibilitaet + `v2:<keyId8>:`), HKDF-HMAC-Blind-Index, selektives `#[EncryptedField]` + `DoctrineFieldEncryptionListener`, sichere Schluesselrotation mit Pflicht-Dry-Run + CLI `app:security:rotate-encryption-key` sowie `scripts/check-ascii.php` (`0` DB-Migrationen).
+   - **Phase 2B (offen):** Vereinheitlichtes Audit-Log mit Akteur-/Rollen-/Superadmin-Filterflags (`actor_type`, `actor_role_id/name`, `is_superadmin_event`), Identity-Event-Verdrahtung und `/system/audit-log`-Oberflaeche (Variante A). Superadmin-Eintraege bleiben standardmaessig verborgen, sofern kein Superadmin zugreift oder das explizite Recht `system.audit.view_superadmin` (vom Wildcard `*` und `system.manage` ausgeschlossen) vergeben wurde.
+6. **System & Shared-Hosting-Betrieb (Phase 6):**
    - Cron-gesteuerte **AES-256-ZIP-Backups** mit Uebertragung per **FTPS (empfohlen)** sowie optionalem unverschluesseltem **FTP** (z. B. fuer lokales NAS im internen Netz).
+   - Token-geschuetzter Erstinstallations-Assistent `/setup` (`APP_SETUP_TOKEN` in `.env.prod.local`, **nur** aktiv solange `0` Benutzer existieren, danach dauerhaft HTTP `404`).
+   - `X-Deploy-Token`-geschuetzter `/deploy`-Endpunkt fuer Shared Webhosting ohne SSH-/Konsolenzugang.
+   - Jahresuebergangssichere Monats-/Jahres-Umsatzdiagramme und Auswertungen.
 7. **Paechter-Zugang (Phase 6):**
    - Passwortloser **Magic-Link** als Standardweg sowie optionales **separates Paechter-Konto** mit Passwort/2FA.
    - Strikt isoliert von der internen Mitarbeiter-Tabelle `users`.

@@ -12,10 +12,12 @@ Zentrale Dokumentationsuebersicht fuer den Clean-Room-Neubau der **KGA Einfahrge
   - [03 - Kontosicherheit, Zwei-Faktor-Anmeldung (2FA) und Sitzungen](./benutzerhandbuch/03-kontosicherheit-mfa-und-sitzungen.md)
 - [Entwickler-Dokumentation](./entwickler/README.md) - Architektur, Sicherheit, Frontend/CSP, Quality-Gates, Migrationen und Shared-Webhosting-/VServer-Deployment
   - [01 - Architektur und Vertical Slices](./entwickler/01-architektur-und-slices.md)
+  - [02 - Domain-Rechenkern und Datenmodell](./entwickler/02-domain-rechenkern-und-datenmodell.md)
   - [03 - Sicherheit, Authentifizierung und Verschluesselung](./entwickler/03-sicherheit-authentifizierung-und-verschluesselung.md)
   - [04 - Frontend, Styling, Barrierefreiheit und CSP](./entwickler/04-frontend-styling-und-csp.md)
   - [05 - Entwicklung, Tests, Migrationen und Deployment](./entwickler/05-entwicklung-tests-migrationen-und-deployment.md)
 - [Projekt-Ueberblick & Architektur](./todo/00-projekt-ueberblick.md) - Single-Association-Architektur, Zahlungsarten, Audit-Log, Backups, Paechter-Zugang und Cutover-Ziele
-- [Roadmap & 3-Teile-Workflow](./todo/04-roadmap-und-workflow.md) - Phasenplan `0A` bis `8` inkl. Split `1A`/`1B`
+- [Roadmap & 3-Teile-Workflow](./todo/04-roadmap-und-workflow.md) - Phasenplan `0A` bis `8` inkl. Split `1A`/`1B` und `2A`/`2B`
 - [Phasenprotokoll Phase 1](./todo/phasen/phase-01.md) - Fortschritt und append-only Umsetzungsprotokoll fuer Phase 1A / 1B
+- [Phasenprotokoll Phase 2](./todo/phasen/phase-02.md) - Fortschritt und append-only Umsetzungsprotokoll fuer Phase 2A / 2B
 - [Terminal-Regeln](./antigravity-terminal-rules.md) - Allow-/Deny-Regeln fuer lokale und Agent-Terminals

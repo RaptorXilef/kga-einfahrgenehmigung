@@ -2,6 +2,8 @@ parameters:
     app.timezone: '%env(string:APP_TIMEZONE)%'
     app.embed_frame_ancestors: '%env(string:APP_EMBED_FRAME_ANCESTORS)%'
     app.encryption_key: '%env(string:APP_ENCRYPTION_KEY)%'
+    app.encryption_previous_keys: '%env(string:APP_ENCRYPTION_PREVIOUS_KEYS)%'
+    app.blind_index_key: '%env(string:APP_BLIND_INDEX_KEY)%'
     app.session_idle_timeout: '%env(int:APP_SESSION_IDLE_TIMEOUT)%'
     app.session_idle_warning_seconds: '%env(int:APP_SESSION_IDLE_WARNING_SECONDS)%'
     app.step_up_ttl_seconds: '%env(int:APP_STEP_UP_TTL_SECONDS)%'
@@ -16,6 +18,10 @@ services:
         autowire: true
         autoconfigure: true
 
+    _instanceof:
+        App\Contracts\Crypto\SecretRotationParticipantInterface:
+            tags: ['app.secret_rotation_participant']
+
     App\:
         resource: '../src/'
         exclude:
@@ -28,6 +34,7 @@ services:
 
     App\SharedKernel\Domain\ClockInterface: '@App\SharedKernel\Infrastructure\Time\SystemClock'
     App\Contracts\Crypto\SecretEncryptorInterface: '@App\SharedKernel\Infrastructure\Crypto\Aes256GcmSecretEncryptor'
+    App\Contracts\Crypto\BlindIndexInterface: '@App\SharedKernel\Infrastructure\Crypto\HmacBlindIndexService'
 
 when@test:
     parameters:
@@ -40,6 +47,10 @@ when@test:
         App\SharedKernel\Domain\ClockInterface: '@App\Tests\Support\MutableClock'
 
         App\Tests\Support\Doctrine\SqlQueryCounter:
+            public: true
+
+        App\Contracts\Crypto\BlindIndexInterface:
+            alias: App\SharedKernel\Infrastructure\Crypto\HmacBlindIndexService
             public: true
 
         App\Tests\Support\Doctrine\SqlQueryCounterMiddleware:

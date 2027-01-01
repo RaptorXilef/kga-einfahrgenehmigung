@@ -1,6 +1,6 @@
 # 03 - Sicherheit, Authentifizierung und Verschluesselung
 
-Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigung** mit Fokus auf den in Phase 1A, 1B-1 und 1B-2 umgesetzten Authentifizierungs-, MFA-, WebAuthn-Passkey-, Verschluesselungs-, Sitzungs-, RBAC-, Header- und Upload-Schutz sowie die verbleibenden Erweiterungen (Phase 2).
+Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigung** mit Fokus auf den in Phase 1A, 1B-1, 1B-2 und 2A umgesetzten Authentifizierungs-, MFA-, WebAuthn-Passkey-, Key-Ring-Verschluesselungs-, Blind-Index-, Key-Rotations-, Sitzungs-, RBAC-, Header- und Upload-Schutz sowie die verbleibenden Erweiterungen (Phase 2B).
 
 ## Passwort-Hashing & Legacy-bcrypt-Upgrade
 
@@ -60,15 +60,57 @@ Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigu
    - API-Requests erhalten waehrenddessen HTTP `403` JSON (`password_change_required` bzw. `mfa_setup_required`).
    - `ONBOARDING_ALLOWED_ROUTES`: `app_profile`, `app_profile_password`, `app_account_security`, `app_account_security_password`, `app_account_security_totp_start`, `app_account_security_totp_confirm`, `app_account_security_totp_disable`, `app_account_security_recovery_regenerate`, `app_passkey_register_options`, `app_passkey_register_verify`, `app_passkey_delete`, `app_account_step_up`, `app_account_step_up_passkey_options`, `app_account_step_up_passkey_verify`, `app_api_session_keepalive`, `app_logout`, `app_avatar_show`, `app_health`.
 
-## Secret-Verschluesselung (`SecretEncryptorInterface` & `Aes256GcmSecretEncryptor`)
+## Secret-Verschluesselung & Key-Ring (`SecretEncryptorInterface`, `EncryptionKeyParser` & `Aes256GcmSecretEncryptor`)
 
-- **Contract (`src/Contracts/Crypto/`):** `SecretEncryptorInterface` (`encrypt(string): string`, `decrypt(string): string`, `isValidCiphertext(string): bool`) sowie `CryptoException`. Als DI-Alias in `config/services.yaml` auf `Aes256GcmSecretEncryptor` verdrahtet.
+- **Contract (`src/Contracts/Crypto/`):** `SecretEncryptorInterface` (`encrypt(string): string`, `decrypt(string): string`, `isValidCiphertext(string): bool`, `needsReencryption(string): bool`) sowie `CryptoException`. Als DI-Alias in `config/services.yaml` auf `Aes256GcmSecretEncryptor` verdrahtet.
+- **Zentrale Schluessel-Validierung (`src/SharedKernel/Infrastructure/Crypto/EncryptionKeyParser.php`, `#[Exclude]`):**
+  - `KEY_LENGTH = 32`. `parseSingleKey()` akzeptiert ausschliesslich exakt `32` Bytes als `base64:<base64>` (mit striktem Base64-Regex und `base64_decode(..., true)`) oder als `64`-stelligen Hex-String. Leere oder fehlerhafte Schluessel loesen fail-closed `CryptoException` aus.
+  - `parseOptionalKeyList()` parst kommagetrennte Alt-Schluessel (`APP_ENCRYPTION_PREVIOUS_KEYS`) und dedupliziert ueber die Schluessel-ID.
+  - `computeKeyId()` berechnet die 8-stellige Hex-Schluessel-ID als `substr(hash('sha256', $binaryKey), 0, 8)`.
 - **Implementierung (`src/SharedKernel/Infrastructure/Crypto/Aes256GcmSecretEncryptor.php`):**
   - Verwendet **AES-256-GCM** (`aes-256-gcm`) mit frischem `12`-Byte-IV (`random_bytes(12)`) und `16`-Byte-Authentifizierungs-Tag.
-  - **Speicherformat:** `v1:<base64(iv || tag || ciphertext)>`.
-  - **Kein Praefix-Bypass (DoS-Schutz):** `encrypt()` verschluesselt den uebergebenen Klartext immer bedingungslos (auch wenn der Klartext mit `v1:` beginnt).
-  - **Strikte Validierung (`isValidCiphertext()` / `decodeEnvelope()`):** Prueft Praefix `v1:`, strikten Base64-Regex + `base64_decode(..., true)` sowie Mindestlaenge `>= 28` Bytes (`12` IV + `16` Tag).
-  - **Fail-Closed Schluesselpruefung (`APP_ENCRYPTION_KEY`):** Ein leerer oder falsch formatierter Schluessel loest `CryptoException` aus. Akzeptiert werden exakt `32` Bytes als `base64:<base64>` oder als `64`-stelliger Hex-String.
+  - **Versioniertes Speicherformat (Key-Ring):**
+    - Neue Verschluesselungen (`encrypt()`) schreiben immer das schluesselmarkierte Format `v2:<keyId8>:<base64(iv || tag || ciphertext)>`.
+    - Rueckwaertskompatibles Legacy-Format `v1:<base64(iv || tag || ciphertext)>` bleibt lesbar (`decrypt()` probiert der Reihe nach alle Schluessel im Key-Ring).
+    - Bei `v2:` wird exakt der durch `<keyId8>` adressierte Schluessel genutzt; eine unbekannte Schluessel-ID schlaegt fail-closed mit `CryptoException` fehl.
+  - **Re-Encryption-Erkennung (`needsReencryption()`):** Liefert `true` fuer ungueltige Envelopes, `v1:`-Chiffrate sowie `v2:`-Chiffrate, deren `<keyId8>` nicht dem aktuellen `APP_ENCRYPTION_KEY` entspricht.
+  - **Kein Praefix-Bypass (DoS-Schutz):** `encrypt()` verschluesselt den uebergebenen Klartext immer bedingungslos (auch wenn der Klartext mit `v1:` oder `v2:` beginnt).
+  - **Strikte Validierung (`isValidCiphertext()` / `decodeEnvelope()`):** Prueft Praefix (`v2:<8-hex>:` bzw. `v1:`), strikten Base64-Regex + `base64_decode(..., true)` sowie Mindestlaenge `>= 28` Bytes (`12` IV + `16` Tag).
+
+## HMAC-Blind-Index (`BlindIndexInterface` & `HmacBlindIndexService`)
+
+- **Contract (`src/Contracts/Crypto/BlindIndexInterface.php`):** Definiert `compute(string $context, string $normalizedValue): string`, `computeAllForLookup(string $context, string $normalizedValue): array` und `matches(string $context, string $normalizedValue, string $storedHash): bool`. Als DI-Alias in `config/services.yaml` auf `HmacBlindIndexService` verdrahtet (in `when@test` `public: true`).
+- **Implementierung (`src/SharedKernel/Infrastructure/Crypto/HmacBlindIndexService.php`):**
+  - **Domain-separierter Subkey via HKDF-SHA256:** Ist die optionale Variable `APP_BLIND_INDEX_KEY` gesetzt, dient sie nach `EncryptionKeyParser::parseSingleKey()` direkt als aktiver Subkey. Andernfalls wird der Subkey per `hash_hkdf('sha256', $masterKey, 32, 'kga-blind-index-v1')` aus `APP_ENCRYPTION_KEY` abgeleitet.
+  - **Rotationsfaehige Suche (`computeAllForLookup()`):** Liefert den HMAC-SHA256 fuer den aktiven Subkey sowie zusaetzlich alle deduplizierten Hashes aus HKDF-abgeleiteten Subkeys der `APP_ENCRYPTION_PREVIOUS_KEYS`.
+  - **Kollisionsfreier Kontext-Aufbau (`buildScopedMessage()`):** Ein leerer Kontext wirft `CryptoException`. Die Nachricht wird eindeutig laengenpraefixiert und NUL-separiert aufgebaut (`sprintf('%d:%s%s%s', strlen($trimmedContext), $trimmedContext, "\0", $normalizedValue)`), sodass z. B. `permit.plate` und `permit.plot` niemals kollidieren.
+  - **Zeitkonstanter Vergleich (`matches()`):** Vergleicht Kandidaten-Hashes ausschliesslich mit `hash_equals()`.
+
+## Selektive Feldverschluesselung (`#[EncryptedField]` & `DoctrineFieldEncryptionListener`)
+
+- **Domain-Attribut (`src/SharedKernel/Domain/Attribute/EncryptedField.php`):** Reines PHP-Attribut (`#[\Attribute(\Attribute::TARGET_PROPERTY)]`) ohne Symfony-/Doctrine-Abhaengigkeit.
+- **Doctrine-Listener (`src/SharedKernel/Infrastructure/Crypto/DoctrineFieldEncryptionListener.php`):** Registriert via `#[AsDoctrineListener]` fuer `onFlush`, `postFlush`, `postLoad` und `onClear`; implementiert `Symfony\Contracts\Service\ResetInterface` (sicher fuer Worker-/Reset-Zyklen).
+  - **`onFlush()`:** Prueft alle geplanten Insertions und Updates, ermittelt gecachte `#[EncryptedField]`-Properties ueber die gesamte Vererbungshierarchie (`$propertyCache`), verschluesselt **jeden** initialisierten String-Wert bedingungslos (kein Praefix-Bypass fuer `v1:`/`v2:`), merkt sich den Klartext in `\SplObjectStorage` (`$pendingPlaintexts`) und ruft `$unitOfWork->recomputeSingleEntityChangeSet()` auf.
+  - **`postFlush()`:** Stellt die urspruenglichen Klartexte im Speicher auf den Entities wieder her (`try ... finally` leert `$pendingPlaintexts`), sodass erneute Flushes derselben Entity-Instanz keine Doppelverschluesselung erzeugen.
+  - **`postLoad()`:** Entschluesselt initialisierte String-Werte transparent beim Laden aus der Datenbank.
+  - **`onClear()` / `reset()`:** Leert `$pendingPlaintexts` vollstaendig (z. B. nach `EntityManager::clear()`, Rollback oder Request-Ende).
+  - **Wichtige Abgrenzung (`UserEntity::$totpSecretEncrypted`):** Das Feld `UserEntity::$totpSecretEncrypted` traegt bewusst **kein** `#[EncryptedField]`-Attribut. Die Identity-Schicht verschluesselt und entschluesselt TOTP-Secrets explizit ueber `SecretEncryptorInterface` und rotiert sie ueber `UserTotpSecretRotationParticipant`. Eine zusaetzliche Annotation wuerde zu Doppelverschluesselung fuehren.
+
+## Sichere Schluesselrotation (`SecretRotationService` & CLI)
+
+- **Contracts (`src/Contracts/Crypto/`):**
+  - `SecretRotationParticipantInterface` (`getName(): string`, `dryRun(): SecretRotationParticipantReport`, `rotate(): SecretRotationParticipantReport`). Alle Implementierungen werden ueber `_instanceof` in `config/services.yaml` automatisch mit `app.secret_rotation_participant` getaggt.
+  - `SecretRotationParticipantReport` (Name, `total`, `wouldRotate`, `rotated`, `alreadyCurrent`, `errors`) und `SecretRotationReport` (`executed`, Aggregat-Methoden).
+- **Orchestrierung (`src/SharedKernel/Infrastructure/Crypto/SecretRotationService.php`):**
+  - Injiziert `#[AutowireIterator('app.secret_rotation_participant')]` und die DBAL-`Connection`.
+  - **Pflicht-Dry-Run vor jedem Schreibzugriff:** `run(bool $execute = false)` fuehrt **immer** zuerst `dryRun()` ueber **alle** registrierten Teilnehmer aus. Meldet irgendein Teilnehmer einen Fehler oder ist `$execute === false`, kehrt der Service ohne Oeffnen einer Schreibtransaktion zurueck.
+  - **Atomare Rotation (`--execute`):** Alle `rotate()`-Laeufe laufen gemeinsam in einer einzigen `$connection->transactional(...)`-Transaktion. Tritt bei einem Teilnehmer ein Fehler auf, wirft der Service `CryptoException` und rollt die gesamte Rotation zurueck.
+- **Identity-Teilnehmer (`src/Identity/Infrastructure/Crypto/UserTotpSecretRotationParticipant.php`):**
+  - Name `identity.user_totp_secrets`. Prueft alle nicht-leeren `users.totp_secret_encrypted`-Zeilen per DBAL, verifiziert die Entschluesselung und verschluesselt ausschliesslich Zeilen mit `needsReencryption() === true` auf das aktuelle `v2:<keyId8>:`-Format neu (idempotent).
+- **CLI-Kommando (`src/System/Infrastructure/Console/RotateEncryptionKeyCommand.php`):**
+  - Name: `app:security:rotate-encryption-key`.
+  - Optionen: `--dry-run` (Standard, nur Prueflauf ohne DB-Schreibzugriffe) oder `--execute` (transaktionale Neuverschluesselung). Gleichzeitige Angabe beider Optionen wird mit `Command::INVALID` abgelehnt.
+  - Gibt eine Uebersichtstabelle (`Teilnehmer`, `Gesamt`, `Rotation noetig`, `Rotiert`, `Aktuell`, `Fehler`) aus und listet im Fehlerfall die betroffenen Eintraege (`Command::FAILURE`).
 
 ## Reine MFA- & Redirect-Domain (`src/Identity/Domain/`)
 
@@ -165,6 +207,7 @@ Sicherheitspruefungen in `AvatarStorageService::store()`:
 8. **Alte Datei loeschen:** Nach erfolgreichem Speichern wird ein vorhandener Vorgaenger-Avatar entfernt.
 9. **Sichere Auslieferung (`AvatarController`):** `GET /avatars/{scope}/{id}` setzt `Content-Type` (`image/webp` bzw. `image/png`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store, private` und `Content-Disposition: inline`.
 
-## Ausblick (Phase 2)
+## Ausblick (Phase 2B & Folgephasen)
 
-- **Phase 2:** AES-256-GCM-Feldverschluesselung fuer Fachdaten ohne Praefix-Bypass (Klartext im `onFlush()` immer verschluesseln), HMAC-Blind-Index (`Kennzeichen <-> Parzelle`) und gestaffelter DSGVO-konformer Anti-Bot-/Anti-Spam-/Anti-Fakemail-Layer.
+- **Phase 2B:** Vereinheitlichtes Audit-Log mit Akteur-/Rollen-/Superadmin-Filterflags, Identity-Event-Verdrahtung und `/system/audit-log`-Oberflaeche (Variante A).
+- **Folgephasen (Anti-Bot / Anti-Spam):** Gestaffelter DSGVO-konformer Anti-Bot-/Anti-Spam-/Anti-Fakemail-Layer fuer oeffentliche Formulare.
