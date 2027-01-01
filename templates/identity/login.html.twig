@@ -76,6 +76,23 @@
           <button type="submit" class="btn btn-primary auth-submit">Anmelden</button>
         </div>
       </form>
+
+      <div
+        class="auth-secondary-action"
+        data-passkey-auth="login"
+        data-passkey-options-url="{{ path('app_login_passkey_options') }}"
+        data-passkey-verify-url="{{ path('app_login_passkey_verify') }}"
+        data-passkey-csrf="{{ csrf_token('passkey_login') }}"
+        data-passkey-username-input="login-identifier"
+        hidden
+      >
+        <div class="flash-banner flash-danger auth-alert" role="alert" data-passkey-feedback hidden>
+          <p class="flash-text" data-passkey-feedback-text></p>
+        </div>
+        <button type="button" class="btn btn-secondary auth-submit" data-passkey-trigger>
+          Mit Passkey anmelden
+        </button>
+      </div>
     </div>
   </section>
 {% endblock %}

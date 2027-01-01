@@ -1,6 +1,6 @@
 # 03 - Sicherheit, Authentifizierung und Verschluesselung
 
-Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigung** mit Fokus auf den in Phase 1A und 1B-1 umgesetzten Authentifizierungs-, MFA-, Verschluesselungs-, Sitzungs-, RBAC-, Header- und Upload-Schutz sowie die verbleibenden Erweiterungen (Phase 1B-2 / Phase 2).
+Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigung** mit Fokus auf den in Phase 1A, 1B-1 und 1B-2 umgesetzten Authentifizierungs-, MFA-, WebAuthn-Passkey-, Verschluesselungs-, Sitzungs-, RBAC-, Header- und Upload-Schutz sowie die verbleibenden Erweiterungen (Phase 2).
 
 ## Passwort-Hashing & Legacy-bcrypt-Upgrade
 
@@ -14,7 +14,7 @@ Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigu
 
 ## Symfony-Security-Firewall (`config/packages/security.yaml`)
 
-- **Provider:** `staff_users` (`App\Identity\Infrastructure\Security\StaffUserProvider`) laedt Konten per Benutzername (case-insensitive ueber `username_normalized`) oder E-Mail-Adresse inkl. zugehoeriger Rolle.
+- **Provider:** `staff_users` (`App\Identity\Infrastructure\Security\StaffUserProvider`) laedt Konten per Benutzername (case-insensitive ueber `username_normalized`) oder E-Mail-Adresse inkl. zugehoeriger Rolle und Passkey-Anzahl in einer einzigen SQL-Query (`UserRepository::findByLoginIdentifierWithRoleAndPasskeyCount()` bzw. `findByIdWithRoleAndPasskeyCount()`).
 - **Form-Login:**
   - `login_path: app_login`, `check_path: app_login`, `default_target_path: app_dashboard`.
   - CSRF-Schutz aktiv (`csrf_token_id: authenticate`, `csrf_parameter: _csrf_token`).
@@ -26,6 +26,7 @@ Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigu
   - Ausschliesslich `POST /logout`, CSRF-geschuetzt (`csrf_token_id: logout`), `invalidate_session: true`, Ziel `app_login`.
 - **Access Control (Fail-Closed):**
   - `^/login$` -> `PUBLIC_ACCESS`
+  - `^/login/passkey/` -> `PUBLIC_ACCESS`
   - `^/health$` -> `PUBLIC_ACCESS`
   - `^/api/session/keepalive$` -> `PUBLIC_ACCESS` (damit abgelaufene oder anonyme Requests den Controller erreichen und HTTP `401` JSON statt eines HTML-Redirects auf `/login` erhalten)
   - `^/` -> `ROLE_USER` (alle uebrigen Routen standardmaessig geschuetzt).
@@ -52,12 +53,12 @@ Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigu
    - Ist `$nowTs - $lastActivity >= $idleTimeoutSeconds`, wird die Sitzung invalidiert. HTML-Requests werden zu `/login?reason=timeout` umgeleitet (Hinweisbanner in `LoginController`); Requests unter `/api` oder `/api/*` erhalten HTTP `401` JSON (`{"error": "session_expired", ...}`).
    - Andernfalls wird `_kga_last_activity_at` gleitend auf `$nowTs` aktualisiert. `SessionKeepaliveController` (`POST /api/session/keepalive`, CSRF-Header `X-CSRF-Token` bzw. Feld `_token` mit ID `session_keepalive`) ruft `touchActivity()` auf und liefert `{ok: true, serverNowMs, expiresAtMs}`.
 4. **2FA-Pending-Gate (`isMfaPending()`):**
-   - Solange ein Konto mit aktiver MFA (`SecurityUser::hasActiveMfa()`, d. h. `totpEnabled || passkeyCount > 0`) noch nicht `_kga_mfa_verified === true` in der Sitzung besitzt, duerfen nur die Routen in `PENDING_MFA_ALLOWED_ROUTES` (`app_login_2fa`, `app_logout`, `app_health`) aufgerufen werden.
+   - Solange ein Konto mit aktiver MFA (`SecurityUser::hasActiveMfa()`, d. h. `MfaPolicy::hasActiveMfa($totpEnabled, $passkeyCount)`) noch nicht `_kga_mfa_verified === true` in der Sitzung besitzt, duerfen nur die Routen in `PENDING_MFA_ALLOWED_ROUTES` (`app_login_2fa`, `app_login_2fa_passkey_options`, `app_login_2fa_passkey_verify`, `app_logout`, `app_health`) aufgerufen werden.
    - Andere HTML-Requests werden auf `app_login_2fa` umgeleitet; `/api/*`-Requests erhalten HTTP `401` JSON (`{"error": "mfa_required", ...}`).
 5. **Onboarding-Gate ohne Deadlock (`MfaPolicy::nextOnboardingStep()`):**
    - Reihenfolge: zuerst `ONBOARDING_PASSWORD` (`must_change_password` -> Redirect zu `app_profile`), danach `ONBOARDING_MFA` (Pflicht-MFA ohne aktiven Faktor -> Redirect zu `app_account_security`).
    - API-Requests erhalten waehrenddessen HTTP `403` JSON (`password_change_required` bzw. `mfa_setup_required`).
-   - `ONBOARDING_ALLOWED_ROUTES`: `app_profile`, `app_profile_password`, `app_account_security`, `app_account_security_password`, `app_account_security_totp_start`, `app_account_security_totp_confirm`, `app_account_security_totp_disable`, `app_account_security_recovery_regenerate`, `app_account_step_up`, `app_api_session_keepalive`, `app_logout`, `app_avatar_show`, `app_health`.
+   - `ONBOARDING_ALLOWED_ROUTES`: `app_profile`, `app_profile_password`, `app_account_security`, `app_account_security_password`, `app_account_security_totp_start`, `app_account_security_totp_confirm`, `app_account_security_totp_disable`, `app_account_security_recovery_regenerate`, `app_passkey_register_options`, `app_passkey_register_verify`, `app_passkey_delete`, `app_account_step_up`, `app_account_step_up_passkey_options`, `app_account_step_up_passkey_verify`, `app_api_session_keepalive`, `app_logout`, `app_avatar_show`, `app_health`.
 
 ## Secret-Verschluesselung (`SecretEncryptorInterface` & `Aes256GcmSecretEncryptor`)
 
@@ -76,8 +77,25 @@ Alle Klassen unter `src/Identity/Domain/` haben 0 Symfony- und 0 Doctrine-Abhaen
 - **`Base32Codec`:** RFC-4648-Base32-Codec (`encode()`, `decode()`) mit Normalisierung von Leerzeichen, Bindestrichen und `=`-Padding.
 - **`TotpGenerator`:** RFC-6238-TOTP (`SHA1`, `6` Ziffern, `30`-Sekunden-Intervall, `20`-Byte-Secret). `verifyCode()` prueft ein Toleranzfenster von `+/-1` Zeitschritt (`WINDOW_TOLERANCE = 1`) zeitkonstant mit `hash_equals()` und lehnt bereits verwendete oder aeltere Slices (`$candidateSlice <= $lastUsedSlice`, gespeichert in `users.totp_last_used_slice`) als Replay-Schutz ab. Enthaelt zudem `buildOtpAuthUri()` und `formatSecretForManualEntry()`.
 - **`RecoveryCodeService`:** Erzeugt standardmaessig `8` einmalige Notfall-Codes (`DEFAULT_COUNT = 8`, Alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` ohne verwechselbare Zeichen, Format `XXXX-XXXX-XXXX`). Hasht per `PASSWORD_BCRYPT` (`DEFAULT_BCRYPT_COST = 10`, in `when@test` ueber `app.recovery_code_bcrypt_cost: 4`). `verifyAndConsume()` entfernt den eingeloesten Hash atomar und gibt die verbleibende Liste zurueck.
-- **`MfaPolicy`:** Definiert Pflicht-MFA fuer Superadmins und die Systemrolle Administrator (`$isSuperadmin || $roleId === PermissionCatalog::ROLE_ADMIN_ID`). `canRemoveFactor()` verhindert das Entfernen des letzten Faktors bei Pflichtrollen; `nextOnboardingStep()` steuert den Deadlock-freien Ablauf (`password` vor `mfa` vor `none`).
+- **`MfaPolicy`:** Definiert Pflicht-MFA fuer Superadmins und die Systemrolle Administrator (`$isSuperadmin || $roleId === PermissionCatalog::ROLE_ADMIN_ID`). `hasActiveMfa($hasTotp, $passkeyCount)` bewertet TOTP oder mindestens einen Passkey als aktiven starken Faktor (auch zentral von `SecurityUser::hasActiveMfa()` genutzt). `canRemoveFactor()`, `canDisableTotp($isSuperadmin, $roleId, $passkeyCount)` und `canDeletePasskey($isSuperadmin, $roleId, $hasTotp, $passkeyCount)` verhindern das Entfernen des letzten Faktors bei Pflichtrollen; `nextOnboardingStep()` steuert den Deadlock-freien Ablauf (`password` vor `mfa` vor `none`).
 - **`SafeRedirectPath`:** Sanitiert `return_to`-Ziele gegen Open-Redirects (blockiert Steuerzeichen, fehlendes fuehrendes `/`, `//`, `\`, URL-Scheme/Host/User/Pass/Port sowie die Praefixe `/logout` und `/api`).
+
+## WebAuthn Passkeys (`WebAuthnService`, `PasskeyController` & Single-Query Count)
+
+- **`WebAuthnService` (`src/Identity/Infrastructure/WebAuthn/WebAuthnService.php`):**
+  - Nutzt `web-auth/webauthn-lib` `5.4.4` (0 Deprecations) mit `CredentialRecord`, `WebauthnSerializerFactory`, `CeremonyStepManagerFactory::setAllowedOrigins($allowedOrigins, false)`, `ES256`/`RS256` (`CoseAlgorithmManager`) und `NoneAttestationStatementSupport`.
+  - **Zeremonien:** `CEREMONY_REGISTER` (`register`), `CEREMONY_LOGIN` (`login`), `CEREMONY_TWO_FACTOR` (`two_factor`), `CEREMONY_STEP_UP` (`step_up`), jeweils mit `USER_VERIFICATION_REQUIREMENT_REQUIRED` und `CEREMONY_TIMEOUT_MS = 60_000`.
+  - **Single-Use-Challenges (5 Minuten):** `storeCeremonyState()` speichert Options-JSON, optionale `user_id`, `rp_id` und `issued_at` unter `_kga_webauthn_ceremony_<ceremony>`. `consumeCeremonyState()` loescht den Session-Schluessel **sofort vor der Verifikation** und verwirft abgelaufene Challenges (`CHALLENGE_TTL_SECONDS = 300`).
+  - **Fail-Closed Produktionspruefung (`resolveConfiguration()`):** Im Umfeld `prod` muss `WEBAUTHN_RP_ID` eindeutig und syntaktisch gueltig sein, und **alle** Eintraege in `WEBAUTHN_ALLOWED_ORIGINS` muessen gueltige `https://`-Origins ohne Pfad/Query/Fragment sein (sonst `WebAuthnConfigurationException` -> HTTP `503`). In Nicht-Prod-Umgebungen erfolgt ein sicherer Fallback auf `localhost` / `127.0.0.1`. `stripNullValues()` entfernt optionale `null`-Schluessel fuer strikte Browser-WebAuthn-IDL-Parser.
+  - **Persistenz:** `UserPasskeyEntity` (`user_passkeys`) speichert `credential_id_hash` (SHA-256 hex, `UNIQUE`), `credential_id_b64`, serialisiertes `credential_record_json`, bereinigtes `label` (`sanitizeLabel()`, max. 100 Zeichen ohne Steuerzeichen), `sign_count`, `created_at` und `last_used_at`.
+  - **Fehlerklassen:** `WebAuthnConfigurationException` (HTTP `503`) und `WebAuthnVerificationException` (HTTP `400` / `422`).
+- **`PasskeyController` (`src/Identity/Infrastructure/Http/Controller/PasskeyController.php`):**
+  - **Registrierung (`POST /account/security/passkeys/register/{options,verify}`):** CSRF `passkey_register` (`X-CSRF-Token` oder Body `_token`), Limiter `passkey_register` (`10 / 5 min`, `<ip>|<userId>`), erfordert aktive Step-Up-Bestaetigung ausser waehrend `MfaPolicy::requiresMandatorySetup()`. Verhindert doppelte `credential_id_hash` (HTTP `409`), ruft bei Pflicht-Onboarding `SessionIntegritySubscriber::markMfaVerified()` auf und setzt den Limiter bei Erfolg zurueck.
+  - **Loeschung (`POST /account/security/passkeys/{id}/delete`):** CSRF `passkey_delete_<id>`, strikte Eigentuemerpruefung (`findByIdForUser()` -> HTTP `404` bei fremder/unbekannter ID), Anti-Lockout via `MfaPolicy::canDeletePasskey()` sowie Step-Up via `StepUpService::requireOrRedirect()`.
+  - **Passwortloser Passkey-Login (`POST /login/passkey/{options,verify}`):** `PUBLIC_ACCESS`, CSRF `passkey_login`, Limiter `passkey_login` (`10 / 5 min`, `<ip>`). **Strikt non-enumerating:** Unbekannte, deaktivierte oder passkey-lose Benutzernamen liefern bei `options` stets leere `allowCredentials`. `verify` prueft das Konto ueber `StaffUserChecker::checkPreAuth()`/`checkPostAuth()`, aktualisiert `sign_count` und `last_used_at`, fuehrt `$security->login($securityUser, 'form_login', 'main')`, `$session->migrate(true)`, `syncSessionFingerprint()` und `markMfaVerified()` aus und leitet direkt zu `/dashboard` (bzw. `/profile` bei `must_change_password`) weiter - ohne `/login/2fa`.
+  - **Passkey-2FA (`POST /login/2fa/passkey/{options,verify}`):** CSRF `login_2fa`, Limiter `mfa_totp` (`5 / 5 min`, `<ip>|<userId>`), prueft `isMfaPending()`, migriert die Sitzung (`$session->migrate(true)`) und ruft `markMfaVerified()` auf.
+  - **Passkey-Step-Up (`POST /account/step-up/passkey/{options,verify}`):** CSRF `account_step_up`, Limiter `step_up` (`5 / 5 min`, `<ip>|<userId>`), ruft `StepUpService::markVerified()` auf und nutzt `SafeRedirectPath::sanitize()` fuer `redirectUrl`.
+- **Single-Query-Passkey-Zaehlung (Zero N+1):** `UserRepository::findByIdWithRoleAndPasskeyCount()` und `findByLoginIdentifierWithRoleAndPasskeyCount()` laden Benutzer, Rolle und `passkeyCount` per korrelierter Unterabfrage `(SELECT COUNT(p.id) FROM UserPasskeyEntity p WHERE p.user = u) AS passkeyCount` in einem einzigen SQL-Statement. `StaffUserProvider` uebergibt diesen Wert direkt an `SecurityUser::fromEntity($user, $passkeyCount)`, sodass `NPlusOneQueryGuardTest` exakt `delta === 0` einhaelt.
 
 ## Step-Up-Bestaetigung (`StepUpService`), Rate-Limiter & QR-Codes
 
@@ -87,8 +105,10 @@ Alle Klassen unter `src/Identity/Domain/` haben 0 Symfony- und 0 Doctrine-Abhaen
   - `requireOrRedirect()` prueft die Gueltigkeit und leitet sonst mit Flash-Warnung auf `app_account_step_up` (`/account/step-up`) inkl. `SafeRedirectPath::sanitize($returnTo)` weiter.
   - Durchgesetzt in: `AccountSecurityController` (`totp/disable`, `recovery-codes/regenerate`), `UserController` (Anlegen von Superadmin/`role_admin`, Aendern von Rolle/Superadmin/Aktiv-Status/Direktrechten, Passwort-Reset, Loeschen) und `RoleController` (Bearbeiten bestehender Rollen, Loeschen).
 - **Rate-Limiter (`config/packages/rate_limiter.yaml`):**
-  - `mfa_totp`: `sliding_window`, `limit: 5`, `interval: '5 minutes'` (Schluessel: `<ip>|<userId>` in `TwoFactorController`; HTTP `429` bei Limit, `reset()` bei Erfolg).
-  - `step_up`: `sliding_window`, `limit: 5`, `interval: '5 minutes'` (Schluessel: `<ip>|<userId>` in `StepUpController`; HTTP `429` bei Limit, `reset()` bei Erfolg).
+  - `mfa_totp`: `sliding_window`, `limit: 5`, `interval: '5 minutes'` (Schluessel: `<ip>|<userId>` in `TwoFactorController` und `PasskeyController::twoFactor*`; HTTP `429` bei Limit, `reset()` bei Erfolg).
+  - `step_up`: `sliding_window`, `limit: 5`, `interval: '5 minutes'` (Schluessel: `<ip>|<userId>` in `StepUpController` und `PasskeyController::stepUp*`; HTTP `429` bei Limit, `reset()` bei Erfolg).
+  - `passkey_login`: `sliding_window`, `limit: 10`, `interval: '5 minutes'` (Schluessel: `<ip>` in `PasskeyController::login*`; HTTP `429` bei Limit, `reset()` bei Erfolg).
+  - `passkey_register`: `sliding_window`, `limit: 10`, `interval: '5 minutes'` (Schluessel: `<ip>|<userId>` in `PasskeyController::register*`; HTTP `429` bei Limit, `reset()` bei Erfolg).
 - **QR-Code-Generierung (`src/SharedKernel/Infrastructure/Qr/PngQrCodeGenerator.php`):**
   - Nutzt `chillerlan/php-qrcode` mit `QRGdImagePNG`, `EccLevel::M`, `quietzoneSize: 4`, `scale: 6`, `outputBase64: true`.
   - Liefert eine `data:image/png;base64,...`-URI, die nahtlos mit der CSP-Direktive `img-src 'self' data:` kompatibel ist (kein Inline-SVG, kein Drittanbieter-Aufruf).
@@ -101,7 +121,7 @@ Alle Klassen unter `src/Identity/Domain/` haben 0 Symfony- und 0 Doctrine-Abhaen
 - Inaktive Benutzer erhalten stets `false`.
 - Controller sichern schreibende Endpunkte dreifach ab:
   1. Klassen-/Methoden-Zugriffspruefung (`#[IsGranted(...)]` bzw. `requireSecurityUser()`).
-  2. Explizite CSRF-Token-Pruefung pro Aktion (`user_save`, `user_password_<id>`, `user_avatar_<id>`, `user_delete_<id>`, `role_save`, `role_avatar_<id>`, `role_delete_<id>`, `profile_username`, `profile_password`, `profile_avatar`, `login_2fa`, `mfa_totp_start`, `mfa_totp_confirm`, `mfa_totp_disable`, `mfa_recovery_regen`, `account_step_up`, `session_keepalive`).
+  2. Explizite CSRF-Token-Pruefung pro Aktion (`user_save`, `user_password_<id>`, `user_avatar_<id>`, `user_delete_<id>`, `role_save`, `role_avatar_<id>`, `role_delete_<id>`, `profile_username`, `profile_password`, `profile_avatar`, `login_2fa`, `mfa_totp_start`, `mfa_totp_confirm`, `mfa_totp_disable`, `mfa_recovery_regen`, `passkey_register`, `passkey_delete_<id>`, `passkey_login`, `account_step_up`, `session_keepalive`).
   3. Domain-Policy-Pruefung (`AccessPolicy`) gegen Selbst-Aussperrung, Loeschen des letzten Superadmins und Rechte-Eskalation.
 - Sichtbare Buttons/Links werden ueber `is_granted(...)` sowie `canEdit` / `canDelete` ausgeblendet, sodass keine UI-Elemente auf HTTP 403 fuehren.
 - Vollstaendige Rechtematrix: [Rollen- und Berechtigungsgruppen](../rollen-und-berechtigungsgruppen.md).
@@ -145,7 +165,6 @@ Sicherheitspruefungen in `AvatarStorageService::store()`:
 8. **Alte Datei loeschen:** Nach erfolgreichem Speichern wird ein vorhandener Vorgaenger-Avatar entfernt.
 9. **Sichere Auslieferung (`AvatarController`):** `GET /avatars/{scope}/{id}` setzt `Content-Type` (`image/webp` bzw. `image/png`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store, private` und `Content-Disposition: inline`.
 
-## Ausblick (Phase 1B-2 & Phase 2)
+## Ausblick (Phase 2)
 
-- **Phase 1B-2:** WebAuthn Passkeys (`user_passkeys`, Registrierung/Verwaltung, Passkey-Login/2FA/Step-Up sowie Playwright Virtual-Authenticator-E2E; ENV-Platzhalter `APP_WEBAUTHN_RP_ID` und `APP_WEBAUTHN_ALLOWED_ORIGINS` bereits angelegt).
 - **Phase 2:** AES-256-GCM-Feldverschluesselung fuer Fachdaten ohne Praefix-Bypass (Klartext im `onFlush()` immer verschluesseln), HMAC-Blind-Index (`Kennzeichen <-> Parzelle`) und gestaffelter DSGVO-konformer Anti-Bot-/Anti-Spam-/Anti-Fakemail-Layer.

@@ -27,6 +27,8 @@ final readonly class SessionIntegritySubscriber implements EventSubscriberInterf
 
     private const array PENDING_MFA_ALLOWED_ROUTES = [
         'app_login_2fa',
+        'app_login_2fa_passkey_options',
+        'app_login_2fa_passkey_verify',
         'app_logout',
         'app_health',
     ];
@@ -40,7 +42,12 @@ final readonly class SessionIntegritySubscriber implements EventSubscriberInterf
         'app_account_security_totp_confirm',
         'app_account_security_totp_disable',
         'app_account_security_recovery_regenerate',
+        'app_passkey_register_options',
+        'app_passkey_register_verify',
+        'app_passkey_delete',
         'app_account_step_up',
+        'app_account_step_up_passkey_options',
+        'app_account_step_up_passkey_verify',
         'app_api_session_keepalive',
         'app_logout',
         'app_avatar_show',

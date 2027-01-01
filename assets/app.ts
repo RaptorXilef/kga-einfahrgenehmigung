@@ -4,6 +4,7 @@ import './styles/print.css';
 
 import { initAppShell } from './ui/app-shell.ts';
 import { initInfoTips } from './ui/info-tip.ts';
+import { initPasskeys } from './ui/passkeys.ts';
 import { initPasswordToggles } from './ui/password-toggle.ts';
 import { initSectionTabs } from './ui/section-tabs.ts';
 import { initSessionIdleGuard } from './ui/session-idle.ts';
@@ -20,6 +21,7 @@ function bootApplication(): void {
   initTableRowDialogs();
   initUnsavedChangesGuard();
   initSessionIdleGuard();
+  initPasskeys();
   document.documentElement.dataset.appReady = 'true';
 }
 

@@ -17,7 +17,13 @@
         </div>
         <h1 id="two-factor-heading" class="auth-title">Zwei-Faktor-Anmeldung</h1>
         <p class="auth-subtitle">
-          Geben Sie den aktuellen 6-stelligen Code aus Ihrer Authenticator-App ein, um die Anmeldung abzuschliessen.
+          {% if has_totp and has_passkeys %}
+            Bestaetigen Sie Ihre Anmeldung mit einem Code aus Ihrer Authenticator-App oder Ihrem Passkey.
+          {% elseif has_passkeys %}
+            Bestaetigen Sie Ihre Anmeldung mit Ihrem registrierten Passkey.
+          {% else %}
+            Geben Sie den aktuellen 6-stelligen Code aus Ihrer Authenticator-App ein, um die Anmeldung abzuschliessen.
+          {% endif %}
         </p>
       </header>
 
@@ -29,57 +35,81 @@
         </div>
       {% endif %}
 
-      <form action="{{ path('app_login_2fa') }}" method="post" class="auth-form" novalidate>
-        <input type="hidden" name="_token" value="{{ csrf_token('login_2fa') }}">
-
-        <div class="form-field">
-          <label for="totp-code" class="form-label">6-stelliger Bestaetigungscode</label>
-          <input
-            id="totp-code"
-            name="code"
-            type="text"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            maxlength="12"
-            class="form-input tabular-nums"
-            placeholder="123456"
-            required
+      {% if has_passkeys %}
+        <div
+          class="auth-passkey-block"
+          data-passkey-auth="two_factor"
+          data-passkey-options-url="{{ path('app_login_2fa_passkey_options') }}"
+          data-passkey-verify-url="{{ path('app_login_2fa_passkey_verify') }}"
+          data-passkey-csrf="{{ csrf_token('login_2fa') }}"
+          hidden
+        >
+          <div class="flash-banner flash-danger auth-alert" role="alert" data-passkey-feedback hidden>
+            <p class="flash-text" data-passkey-feedback-text></p>
+          </div>
+          <button
+            type="button"
+            class="btn {{ has_totp ? 'btn-secondary' : 'btn-primary' }} auth-submit"
+            data-passkey-trigger
           >
+            Mit Passkey bestaetigen
+          </button>
         </div>
+      {% endif %}
 
-        <div class="auth-actions">
-          <button type="submit" class="btn btn-primary auth-submit">Anmeldung bestaetigen</button>
-        </div>
-      </form>
-
-      <details class="security-details"{% if show_recovery_section %} open{% endif %}>
-        <summary class="security-details-summary">Notfall-Code verwenden</summary>
-        <form action="{{ path('app_login_2fa') }}" method="post" class="auth-form security-details-body" novalidate>
+      {% if has_totp %}
+        <form action="{{ path('app_login_2fa') }}" method="post" class="auth-form" novalidate>
           <input type="hidden" name="_token" value="{{ csrf_token('login_2fa') }}">
 
-          <p class="card-text">
-            Falls Sie keinen Zugriff auf Ihre Authenticator-App haben, koennen Sie einen Ihrer einmaligen Notfall-Codes eingeben.
-          </p>
-
           <div class="form-field">
-            <label for="recovery-code" class="form-label">Notfall-Code</label>
+            <label for="totp-code" class="form-label">6-stelliger Bestaetigungscode</label>
             <input
-              id="recovery-code"
-              name="recovery_code"
+              id="totp-code"
+              name="code"
               type="text"
-              autocomplete="off"
-              maxlength="32"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="12"
               class="form-input tabular-nums"
-              placeholder="ABCD-EFGH-JKLM"
+              placeholder="123456"
               required
             >
           </div>
 
           <div class="auth-actions">
-            <button type="submit" class="btn btn-secondary auth-submit">Mit Notfall-Code anmelden</button>
+            <button type="submit" class="btn btn-primary auth-submit">Anmeldung bestaetigen</button>
           </div>
         </form>
-      </details>
+
+        <details class="security-details"{% if show_recovery_section %} open{% endif %}>
+          <summary class="security-details-summary">Notfall-Code verwenden</summary>
+          <form action="{{ path('app_login_2fa') }}" method="post" class="auth-form security-details-body" novalidate>
+            <input type="hidden" name="_token" value="{{ csrf_token('login_2fa') }}">
+
+            <p class="card-text">
+              Falls Sie keinen Zugriff auf Ihre Authenticator-App haben, koennen Sie einen Ihrer einmaligen Notfall-Codes eingeben.
+            </p>
+
+            <div class="form-field">
+              <label for="recovery-code" class="form-label">Notfall-Code</label>
+              <input
+                id="recovery-code"
+                name="recovery_code"
+                type="text"
+                autocomplete="off"
+                maxlength="32"
+                class="form-input tabular-nums"
+                placeholder="ABCD-EFGH-JKLM"
+                required
+              >
+            </div>
+
+            <div class="auth-actions">
+              <button type="submit" class="btn btn-secondary auth-submit">Mit Notfall-Code anmelden</button>
+            </div>
+          </form>
+        </details>
+      {% endif %}
 
       <form method="post" action="{{ path('app_logout') }}" class="auth-secondary-action">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">

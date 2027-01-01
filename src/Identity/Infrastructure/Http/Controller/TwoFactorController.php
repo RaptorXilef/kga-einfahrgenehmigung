@@ -59,6 +59,8 @@ final class TwoFactorController extends AbstractController
                 return $this->render('identity/two_factor.html.twig', [
                     'error_message' => 'Zu viele fehlgeschlagene Versuche. Bitte warten Sie einige Minuten und versuchen Sie es erneut.',
                     'show_recovery_section' => $request->request->getString('recovery_code') !== '',
+                    'has_totp' => $securityUser->hasTotpEnabled(),
+                    'has_passkeys' => $securityUser->getPasskeyCount() > 0,
                 ], new Response(status: Response::HTTP_TOO_MANY_REQUESTS));
             }
 
@@ -134,6 +136,8 @@ final class TwoFactorController extends AbstractController
         return $this->render('identity/two_factor.html.twig', [
             'error_message' => $errorMessage,
             'show_recovery_section' => $showRecoverySection,
+            'has_totp' => $securityUser->hasTotpEnabled(),
+            'has_passkeys' => $securityUser->getPasskeyCount() > 0,
         ], new Response(status: $statusCode));
     }
 

@@ -54,6 +54,7 @@ final class StepUpController extends AbstractController
                 return $this->render('identity/step_up.html.twig', [
                     'return_to' => $safeReturnTo,
                     'step_up_active' => $this->stepUpService->isVerified($request),
+                    'has_passkeys' => $securityUser->getPasskeyCount() > 0,
                     'error_message' => 'Zu viele fehlgeschlagene Bestaetigungsversuche. Bitte warten Sie einige Minuten.',
                 ], new Response(status: Response::HTTP_TOO_MANY_REQUESTS));
             }
@@ -74,6 +75,7 @@ final class StepUpController extends AbstractController
         return $this->render('identity/step_up.html.twig', [
             'return_to' => $safeReturnTo,
             'step_up_active' => $this->stepUpService->isVerified($request),
+            'has_passkeys' => $securityUser->getPasskeyCount() > 0,
             'error_message' => $errorMessage,
         ], new Response(status: $statusCode));
     }

@@ -169,6 +169,13 @@ $extraAdmins = [
         'password' => $adminPassword,
         'totpSecret' => 'ORSXG5A2ORSXG5A2ORSXG5A2ORSXG5A2',
     ],
+    'passkey' => [
+        'id' => '00000000-0000-4000-8000-000000000014',
+        'username' => 'admin_passkey',
+        'email' => 'admin-passkey@example.test',
+        'password' => $adminPassword,
+        'totpSecret' => 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU',
+    ],
 ];
 
 $adminHash = password_hash($adminPassword, PASSWORD_BCRYPT, ['cost' => 4]);
@@ -238,6 +245,11 @@ $fixture = [
             'email' => $extraAdmins['mobile']['email'],
             'password' => $extraAdmins['mobile']['password'],
             'totpSecret' => $extraAdmins['mobile']['totpSecret'],
+        ],
+        'passkey' => [
+            'email' => $extraAdmins['passkey']['email'],
+            'password' => $extraAdmins['passkey']['password'],
+            'totpSecret' => $extraAdmins['passkey']['totpSecret'],
         ],
     ],
     'userEmail' => $userEmail,

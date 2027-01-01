@@ -21,6 +21,7 @@ export interface E2eFixture {
     light: AdminFixtureAccount;
     dark: AdminFixtureAccount;
     mobile: AdminFixtureAccount;
+    passkey: AdminFixtureAccount;
   };
   userEmail: string;
   userPassword: string;

@@ -6,8 +6,9 @@ parameters:
     app.session_idle_warning_seconds: '%env(int:APP_SESSION_IDLE_WARNING_SECONDS)%'
     app.step_up_ttl_seconds: '%env(int:APP_STEP_UP_TTL_SECONDS)%'
     app.recovery_code_bcrypt_cost: 10
-    app.webauthn_rp_id: '%env(string:APP_WEBAUTHN_RP_ID)%'
-    app.webauthn_allowed_origins: '%env(string:APP_WEBAUTHN_ALLOWED_ORIGINS)%'
+    app.webauthn_rp_id: '%env(string:WEBAUTHN_RP_ID)%'
+    app.webauthn_rp_name: '%env(string:WEBAUTHN_RP_NAME)%'
+    app.webauthn_allowed_origins: '%env(string:WEBAUTHN_ALLOWED_ORIGINS)%'
     app.avatar_storage_dir: '%kernel.project_dir%/var/uploads/avatars'
 
 services:

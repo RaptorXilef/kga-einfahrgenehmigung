@@ -6,6 +6,7 @@ namespace App\Identity\Infrastructure\Persistence\Repository;
 
 use App\Identity\Domain\Username;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
+use App\Identity\Infrastructure\Persistence\Entity\UserPasskeyEntity;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -33,6 +34,33 @@ final class UserRepository extends ServiceEntityRepository
         return $user;
     }
 
+    /**
+     * Loads a user, role, and passkey count in a single SQL query (zero N+1 overhead).
+     *
+     * @return array{user: UserEntity, passkeyCount: int}|null
+     */
+    public function findByIdWithRoleAndPasskeyCount(string $id): ?array
+    {
+        /** @var array{0: UserEntity, passkeyCount: int|string}|null $row */
+        $row = $this->createQueryBuilder('u')
+            ->addSelect('r')
+            ->addSelect('(SELECT COUNT(p.id) FROM '.UserPasskeyEntity::class.' p WHERE p.user = u) AS passkeyCount')
+            ->innerJoin('u.role', 'r')
+            ->where('u.id = :id')
+            ->setParameter('id', $id)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        if ($row === null) {
+            return null;
+        }
+
+        return [
+            'user' => $row[0],
+            'passkeyCount' => (int) $row['passkeyCount'],
+        ];
+    }
+
     public function findByLoginIdentifierWithRole(string $identifier): ?UserEntity
     {
         $normalized = Username::normalize($identifier);
@@ -51,6 +79,39 @@ final class UserRepository extends ServiceEntityRepository
             ->getOneOrNullResult();
 
         return $user;
+    }
+
+    /**
+     * Loads a user by login identifier with role and passkey count in a single SQL query.
+     *
+     * @return array{user: UserEntity, passkeyCount: int}|null
+     */
+    public function findByLoginIdentifierWithRoleAndPasskeyCount(string $identifier): ?array
+    {
+        $normalized = Username::normalize($identifier);
+        if ($normalized === '') {
+            return null;
+        }
+
+        /** @var array{0: UserEntity, passkeyCount: int|string}|null $row */
+        $row = $this->createQueryBuilder('u')
+            ->addSelect('r')
+            ->addSelect('(SELECT COUNT(p.id) FROM '.UserPasskeyEntity::class.' p WHERE p.user = u) AS passkeyCount')
+            ->innerJoin('u.role', 'r')
+            ->where('u.usernameNormalized = :normalized OR u.email = :normalized')
+            ->setParameter('normalized', $normalized)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        if ($row === null) {
+            return null;
+        }
+
+        return [
+            'user' => $row[0],
+            'passkeyCount' => (int) $row['passkeyCount'],
+        ];
     }
 
     public function existsByUsernameNormalized(string $normalized, ?string $excludeUserId = null): bool

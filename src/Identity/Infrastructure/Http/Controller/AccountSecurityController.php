@@ -10,6 +10,7 @@ use App\Identity\Domain\IdentityInvariantException;
 use App\Identity\Domain\MfaPolicy;
 use App\Identity\Domain\RecoveryCodeService;
 use App\Identity\Domain\TotpGenerator;
+use App\Identity\Infrastructure\Persistence\Repository\UserPasskeyRepository;
 use App\Identity\Infrastructure\Persistence\Repository\UserRepository;
 use App\Identity\Infrastructure\Security\SecurityUser;
 use App\Identity\Infrastructure\Security\SessionIntegritySubscriber;
@@ -32,6 +33,7 @@ final class AccountSecurityController extends AbstractController
 
     public function __construct(
         private readonly UserRepository $userRepository,
+        private readonly UserPasskeyRepository $passkeyRepository,
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly SecretEncryptorInterface $encryptor,
         private readonly PngQrCodeGenerator $qrCodeGenerator,
@@ -40,6 +42,8 @@ final class AccountSecurityController extends AbstractController
         private readonly ClockInterface $clock,
         #[Autowire(param: 'app.recovery_code_bcrypt_cost')]
         private readonly int $recoveryCodeBcryptCost = RecoveryCodeService::DEFAULT_BCRYPT_COST,
+        #[Autowire(param: 'app.timezone')]
+        private readonly string $appTimezone = 'Europe/Berlin',
     ) {
     }
 
@@ -53,10 +57,14 @@ final class AccountSecurityController extends AbstractController
         }
 
         $totpEnabled = $userEntity->hasTotpEnabled();
+        $passkeys = $this->passkeyRepository->findByUserIdOrdered($userEntity->getId());
+        $passkeyCount = count($passkeys);
         $roleId = $userEntity->getRole()->getId();
+        $hasActiveMfa = MfaPolicy::hasActiveMfa($totpEnabled, $passkeyCount);
         $isMfaMandatory = MfaPolicy::isMfaMandatory($userEntity->isSuperadmin(), $roleId);
-        $requiresMfaSetup = MfaPolicy::requiresMandatorySetup($userEntity->isSuperadmin(), $roleId, $totpEnabled);
-        $canDisableTotp = $totpEnabled && MfaPolicy::canRemoveFactor($userEntity->isSuperadmin(), $roleId, 0);
+        $requiresMfaSetup = MfaPolicy::requiresMandatorySetup($userEntity->isSuperadmin(), $roleId, $hasActiveMfa);
+        $canDisableTotp = $totpEnabled && MfaPolicy::canDisableTotp($userEntity->isSuperadmin(), $roleId, $passkeyCount);
+        $canDeletePasskey = MfaPolicy::canDeletePasskey($userEntity->isSuperadmin(), $roleId, $totpEnabled, $passkeyCount);
 
         $pendingSetup = null;
         $freshRecoveryCodes = null;
@@ -85,15 +93,20 @@ final class AccountSecurityController extends AbstractController
         return $this->render('identity/account_security.html.twig', [
             'security_user' => $userEntity,
             'totp_enabled' => $totpEnabled,
+            'passkeys' => $passkeys,
+            'passkey_count' => $passkeyCount,
+            'has_active_mfa' => $hasActiveMfa,
             'is_mfa_mandatory' => $isMfaMandatory,
             'requires_mfa_setup' => $requiresMfaSetup,
             'can_disable_totp' => $canDisableTotp,
+            'can_delete_passkey' => $canDeletePasskey,
             'remaining_recovery_codes' => $userEntity->getRemainingRecoveryCodeCount(),
             'pending_totp_setup' => $pendingSetup,
             'fresh_recovery_codes' => $freshRecoveryCodes,
             'step_up_active' => $this->stepUpService->isVerified($request),
             'step_up_remaining_seconds' => $this->stepUpService->remainingSeconds($request),
             'min_password_length' => AccessPolicy::MIN_PASSWORD_LENGTH,
+            'app_timezone' => $this->appTimezone,
         ]);
     }
 
@@ -251,8 +264,9 @@ final class AccountSecurityController extends AbstractController
             return $this->redirectToRoute('app_account_security');
         }
 
-        if (!MfaPolicy::canRemoveFactor($userEntity->isSuperadmin(), $userEntity->getRole()->getId(), 0)) {
-            $this->addFlash('danger', 'Fuer Ihre Rolle ist die Zwei-Faktor-Anmeldung verpflichtend und kann nicht deaktiviert werden.');
+        $passkeyCount = $this->passkeyRepository->countForUser($userEntity->getId());
+        if (!MfaPolicy::canDisableTotp($userEntity->isSuperadmin(), $userEntity->getRole()->getId(), $passkeyCount)) {
+            $this->addFlash('danger', 'Fuer Ihre Rolle ist die Zwei-Faktor-Anmeldung verpflichtend. Registrieren Sie zuerst mindestens einen Passkey, bevor Sie die Authenticator-App deaktivieren.');
 
             return $this->redirectToRoute('app_account_security');
         }

@@ -26,14 +26,14 @@ final readonly class StaffUserProvider implements UserProviderInterface, Passwor
 
     public function loadUserByIdentifier(string $identifier): UserInterface
     {
-        $entity = $this->userRepository->findByLoginIdentifierWithRole($identifier);
-        if ($entity === null) {
+        $loaded = $this->userRepository->findByLoginIdentifierWithRoleAndPasskeyCount($identifier);
+        if ($loaded === null) {
             $exception = new UserNotFoundException('Benutzerkonto nicht gefunden.');
             $exception->setUserIdentifier($identifier);
             throw $exception;
         }
 
-        return SecurityUser::fromEntity($entity);
+        return SecurityUser::fromEntity($loaded['user'], $loaded['passkeyCount']);
     }
 
     public function refreshUser(UserInterface $user): UserInterface
@@ -42,14 +42,14 @@ final readonly class StaffUserProvider implements UserProviderInterface, Passwor
             throw new UnsupportedUserException(sprintf('Nicht unterstuetzter Benutzertyp "%s".', $user::class));
         }
 
-        $entity = $this->userRepository->findByIdWithRole($user->getId());
-        if ($entity === null) {
+        $loaded = $this->userRepository->findByIdWithRoleAndPasskeyCount($user->getId());
+        if ($loaded === null) {
             $exception = new UserNotFoundException('Benutzerkonto existiert nicht mehr.');
             $exception->setUserIdentifier($user->getUserIdentifier());
             throw $exception;
         }
 
-        return SecurityUser::fromEntity($entity);
+        return SecurityUser::fromEntity($loaded['user'], $loaded['passkeyCount']);
     }
 
     public function supportsClass(string $class): bool

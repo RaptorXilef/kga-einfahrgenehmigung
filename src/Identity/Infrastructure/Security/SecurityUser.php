@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Identity\Infrastructure\Security;
 
 use App\Identity\Domain\EffectivePermissions;
+use App\Identity\Domain\MfaPolicy;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use Symfony\Component\Security\Core\User\EquatableInterface;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
@@ -139,7 +140,7 @@ final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInte
 
     public function hasActiveMfa(): bool
     {
-        return $this->totpEnabled || $this->passkeyCount > 0;
+        return MfaPolicy::hasActiveMfa($this->totpEnabled, $this->passkeyCount);
     }
 
     public function getUserIdentifier(): string

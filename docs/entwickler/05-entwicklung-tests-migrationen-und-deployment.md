@@ -42,26 +42,47 @@ Jede Migration unter `migrations/` muss idempotent (`tablesExist(...)`) sein und
   - `recovery_codes_json`: MariaDB `JSON DEFAULT NULL` / SQLite `CLOB DEFAULT NULL` (Liste bcrypt-gehashter Einmal-Codes)
 - **Keine SQL-`DEFAULT`-Werte auf `TEXT`/`JSON`-Spalten** (nur `DEFAULT NULL`), vollstaendig kompatibel mit MariaDB 10.4+/MySQL und SQLite.
 
-## Umgebungsvariablen (Phase 1B-1)
+### `Version20270101000200` (Phase 1B-2: `user_passkeys` fuer WebAuthn Passkeys)
+
+- Legt die Tabelle `user_passkeys` idempotent (`tablesExist(['user_passkeys'])`) fuer **MariaDB 10.4+/MySQL** (`InnoDB`, `utf8mb4_unicode_ci`) und **SQLite** an.
+- **Spalten & Typen-Paritaet:**
+  - `id VARCHAR(36) NOT NULL` (`PRIMARY KEY`)
+  - `user_id VARCHAR(36) NOT NULL` (`INDEX idx_user_passkeys_user_id`, FK `fk_user_passkeys_user` -> `users (id)` mit `ON DELETE CASCADE`; in SQLite `NOT DEFERRABLE INITIALLY IMMEDIATE`)
+  - `credential_id_hash VARCHAR(64) NOT NULL` (`UNIQUE INDEX uniq_user_passkeys_credential_id_hash`)
+  - `credential_id_b64`: MariaDB `LONGTEXT NOT NULL` / SQLite `CLOB NOT NULL`
+  - `credential_record_json`: MariaDB `LONGTEXT NOT NULL` / SQLite `CLOB NOT NULL`
+  - `label VARCHAR(100) NOT NULL`
+  - `sign_count`: MariaDB `INT DEFAULT 0 NOT NULL` / SQLite `INTEGER DEFAULT 0 NOT NULL`
+  - `created_at DATETIME NOT NULL` (UTC)
+  - `last_used_at DATETIME DEFAULT NULL` (UTC)
+- **Keine SQL-`DEFAULT`-Werte auf `TEXT`/`LONGTEXT`/`CLOB`-Spalten.**
+
+## Umgebungsvariablen (Phase 1B-1 & 1B-2)
 
 Konfiguriert in `.env` (leere/neutrale Vorgaben), `.env.test` (Test-Platzhalter) und `config/services.yaml`:
 
-| Variable                           | Standard (`.env`) | Zweck                                                                                                                                                      |
-| ---------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENCRYPTION_KEY`               | _(leer)_          | 32-Byte-Schluessel fuer `Aes256GcmSecretEncryptor` (`base64:<32-Byte-Base64>` oder `64` Hex-Zeichen). Ohne gueltigen Wert fail-closed (`CryptoException`). |
-| `APP_SESSION_IDLE_TIMEOUT`         | `1800`            | Maximale Inaktivitaetsdauer in Sekunden (30 Minuten) bis zum automatischen Sliding-Logout.                                                                 |
-| `APP_SESSION_IDLE_WARNING_SECONDS` | `120`             | Vorwarnzeit in Sekunden (2 Minuten) vor Ablauf fuer den `<dialog id="session-idle-dialog">`.                                                               |
-| `APP_STEP_UP_TTL_SECONDS`          | `600`             | Gueltigkeitsdauer einer Passwort-Step-Up-Bestaetigung in Sekunden (10 Minuten).                                                                            |
-| `APP_WEBAUTHN_RP_ID`               | _(leer)_          | Vorbereiteter Platzhalter fuer Phase 1B-2 (WebAuthn Passkeys).                                                                                             |
-| `APP_WEBAUTHN_ALLOWED_ORIGINS`     | _(leer)_          | Vorbereiteter Platzhalter fuer Phase 1B-2 (WebAuthn Passkeys).                                                                                             |
+| Variable                           | Standard (`.env`)          | Zweck                                                                                                                                                                                                                                       |
+| ---------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENCRYPTION_KEY`               | _(leer)_                   | 32-Byte-Schluessel fuer `Aes256GcmSecretEncryptor` (`base64:<32-Byte-Base64>` oder `64` Hex-Zeichen). Ohne gueltigen Wert fail-closed (`CryptoException`).                                                                                  |
+| `APP_SESSION_IDLE_TIMEOUT`         | `1800`                     | Maximale Inaktivitaetsdauer in Sekunden (30 Minuten) bis zum automatischen Sliding-Logout.                                                                                                                                                  |
+| `APP_SESSION_IDLE_WARNING_SECONDS` | `120`                      | Vorwarnzeit in Sekunden (2 Minuten) vor Ablauf fuer den `<dialog id="session-idle-dialog">`.                                                                                                                                                |
+| `APP_STEP_UP_TTL_SECONDS`          | `600`                      | Gueltigkeitsdauer einer Passwort- oder Passkey-Step-Up-Bestaetigung in Sekunden (10 Minuten).                                                                                                                                               |
+| `WEBAUTHN_RP_ID`                   | _(leer)_                   | Relying-Party-ID (Domain ohne Protokoll/Pfad, z. B. `permits.example.org`). Im Umfeld `prod` zwingend eindeutig und gueltig (fail-closed); in `.env.test`: `localhost`.                                                                     |
+| `WEBAUTHN_RP_NAME`                 | `"KGA Einfahrgenehmigung"` | Anzeigename der Anwendung im Passkey-Dialog des Browsers/Betriebssystems.                                                                                                                                                                   |
+| `WEBAUTHN_ALLOWED_ORIGINS`         | _(leer)_                   | Kommagetrennte Liste erlaubter Origins (im Umfeld `prod` ausschliesslich `https://`-Origins ohne Pfad/Query/Fragment, z. B. `https://permits.example.org`). In `.env.test`: `http://localhost,http://localhost:8089,http://127.0.0.1:8089`. |
 
-**Produktiv-Hinweis (`.env.prod.local`):** Fuer jede Instanz einen kryptografisch zufaelligen 32-Byte-Schluessel erzeugen und **ausschliesslich** in `.env.prod.local` ablegen (niemals in `.env`, `.env.dev`, `.env.test` oder Git; bestehende `.env.prod.local` auf dem Server niemals ueberschreiben), z. B.:
+**Produktiv-Hinweis (`.env.prod.local`):**
+
+- Fuer jede Instanz einen kryptografisch zufaelligen 32-Byte-Schluessel erzeugen und **ausschliesslich** in `.env.prod.local` ablegen (niemals in `.env`, `.env.dev`, `.env.test` oder Git; bestehende `.env.prod.local` auf dem Server niemals ueberschreiben), z. B.:
 
 ```text
 php -r "echo 'base64:' . base64_encode(random_bytes(32)) . PHP_EOL;"
 ```
 
 Alternativ erzeugt `php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"` einen 64-stelligen Hex-Schluessel.
+
+- Fuer WebAuthn Passkeys in `.env.prod.local` zwingend `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_NAME` und `WEBAUTHN_ALLOWED_ORIGINS` (`https://`-Origin) hinterlegen. Ohne gueltige Werte verweigert `WebAuthnService` die Zeremonien fail-closed mit HTTP `503`.
+- **Runtime-Abhaengigkeit (`composer.json`):** `spomky-labs/cbor-php` (`^3.5`) wurde von `require-dev` nach `require` hochgestuft, da `web-auth/webauthn-lib` den CBOR-Codec zur Laufzeit auch in `--no-dev`-Produktions-Builds benoetigt (in `composer-dependency-analyser.php` dokumentiert).
 
 ## CLI-Kommando: `app:identity:bootstrap-superadmin`
 
@@ -110,17 +131,18 @@ Unter Windows kann der gemeinsam genutzte CLI-OPcache (`opcache.enable_cli=1`) d
 
 - **ParaTest-Worker-Isolation (`TEST_TOKEN`):** `App\Kernel::getCacheDir()` trennt Cache-Ordner (`var/cache/test_w<token>`), SQLite-Datei (`%kernel.cache_dir%/data_test.db`), Cache-Prefix und Monolog-Logs strikt pro Worker.
 - **SQLite-Template-DB-Copy:** `tests/Functional/DatabaseWebTestCase.php` erzeugt pro Worker einmalig eine Schema-Hash-gebundene SQLite-Vorlage (`<dbPath>.<sha256-16>.template.db`) und setzt Datenbanken zwischen Tests per `copy()` zurueck. Fuer MariaDB (`composer test-mariadb`) und `:memory:` greift `TestDatabaseCleaner::dropAllTables()`.
-- **E2E-Bootstrap (`scripts/e2e-bootstrap.php`):** Legt neben dem Superadmin (`admin` via `app:identity:bootstrap-superadmin`, mit real AES-256-GCM-verschluesseltem deterministischem TOTP-Secret und 4 Notfall-Codes) sowie dem Standard-Testbenutzer `inspector` (`role_inspector`, ohne MFA) drei dedizierte Superadmin-Konten (`admin_light`, `admin_dark`, `admin_mobile`) mit eigenen TOTP-Secrets in der isolierten E2E-SQLite-Datenbank an. So werden 30-Sekunden-TOTP-Replay-Kollisionen zwischen parallelen/aufeinanderfolgenden Playwright-Specs ausgeschlossen. `APP_ENCRYPTION_KEY` wird aus Umgebung oder `.env.test` geladen.
-- **Guard-, Phase-1A- & Phase-1B-1-Suites:**
-  - `SecurityHardeningTest` (Header inkl. `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, `/login/2fa`, `/account/security`, `/account/step-up`, HTTP `401` JSON + `no-store` fuer anonyme `POST /api/session/keepalive`, Twig-CSP-Scan, 0 `<dialog>` in Tabellen)
+- **E2E-Bootstrap (`scripts/e2e-bootstrap.php`):** Legt neben dem Superadmin (`admin` via `app:identity:bootstrap-superadmin`, mit real AES-256-GCM-verschluesseltem deterministischem TOTP-Secret und 4 Notfall-Codes) sowie dem Standard-Testbenutzer `inspector` (`role_inspector`, ohne MFA) vier dedizierte Superadmin-Konten (`admin_light`, `admin_dark`, `admin_mobile`, `admin_passkey`) mit eigenen TOTP-Secrets in der isolierten E2E-SQLite-Datenbank an. So werden 30-Sekunden-TOTP-Replay-Kollisionen zwischen parallelen/aufeinanderfolgenden Playwright-Specs ausgeschlossen. `APP_ENCRYPTION_KEY` wird aus Umgebung oder `.env.test` geladen.
+- **Guard-, Phase-1A-, Phase-1B-1- & Phase-1B-2-Suites:**
+  - `SecurityHardeningTest` (Header inkl. `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, `/login/2fa`, `/account/security`, `/account/step-up`, HTTP `401` JSON + `no-store` fuer anonyme `POST /api/session/keepalive`, HTTP `403` + `no-store` fuer `POST /login/passkey/options` ohne gueltiges CSRF-Token, Twig-CSP-Scan, 0 `<dialog>` in Tabellen)
   - `MigrationsSchemaSyncTest`
   - `NPlusOneQueryGuardTest` (auch in `scripts/test-mariadb.php`)
   - `tests/Functional/Identity/Phase1AWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php`)
   - `tests/Functional/Identity/Phase1B1SecurityWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php`)
+  - `tests/Functional/Identity/Phase1B2PasskeyWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php`)
   - `tests/Unit/Identity/Domain/*` (`AccessPolicyTest`, `Base32CodecTest`, `EffectivePermissionsTest`, `MfaPolicyTest`, `PermissionCatalogTest`, `RecoveryCodeServiceTest`, `RoleIdTest`, `SafeRedirectPathTest`, `TotpGeneratorTest`, `UsernameTest`)
   - `tests/Unit/SharedKernel/Infrastructure/Crypto/Aes256GcmSecretEncryptorTest.php`
-  - `tests/Frontend/app-shell.test.ts` und `tests/Frontend/session-idle.test.ts`
-  - `accessibility-axe.spec.ts` (Light & Dark WCAG 2.1 AA), `mobile-overflow.spec.ts` (`360px`) und `security-mfa-and-idle.spec.ts` (realer TOTP-Login, `/account/security`, Idle-Warndialog + `POST /api/session/keepalive`, `BroadcastChannel`-Multi-Tab-Logout).
+  - `tests/Frontend/app-shell.test.ts`, `tests/Frontend/session-idle.test.ts` und `tests/Frontend/passkeys.test.ts`
+  - `accessibility-axe.spec.ts` (Light & Dark WCAG 2.1 AA), `mobile-overflow.spec.ts` (`360px`), `security-mfa-and-idle.spec.ts` (realer TOTP-Login, `/account/security`, Idle-Warndialog + `POST /api/session/keepalive`, `BroadcastChannel`-Multi-Tab-Logout) und `passkeys-webauthn.spec.ts` (realer Chromium-CDP-Virtual-Authenticator `ctap2`/`internal` auf `http://localhost:8089`: Registrierung, Axe-Audit, passwortloser Login direkt zu `/dashboard` ohne `/login/2fa`, Passkey-Step-Up und Loeschung via `#passkey-delete-dialog`).
 
 ## Hosting & Deployment (Shared Webhosting / VServer)
 

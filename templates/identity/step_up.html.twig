@@ -17,7 +17,11 @@
         </div>
         <h1 id="step-up-heading" class="auth-title">Identitaet bestaetigen</h1>
         <p class="auth-subtitle">
-          Fuer sensible Verwaltungs- oder Sicherheitseinstellungen geben Sie bitte noch einmal Ihr aktuelles Passwort ein.
+          {% if has_passkeys %}
+            Fuer sensible Verwaltungs- oder Sicherheitseinstellungen bestaetigen Sie bitte Ihre Identitaet per Passkey oder Passwort.
+          {% else %}
+            Fuer sensible Verwaltungs- oder Sicherheitseinstellungen geben Sie bitte noch einmal Ihr aktuelles Passwort ein.
+          {% endif %}
         </p>
       </header>
 
@@ -26,6 +30,25 @@
       {% if error_message is defined and error_message is not null %}
         <div class="flash-banner flash-danger auth-alert" role="alert">
           <p class="flash-text">{{ error_message }}</p>
+        </div>
+      {% endif %}
+
+      {% if has_passkeys %}
+        <div
+          class="auth-passkey-block"
+          data-passkey-auth="step_up"
+          data-passkey-options-url="{{ path('app_account_step_up_passkey_options') }}"
+          data-passkey-verify-url="{{ path('app_account_step_up_passkey_verify') }}"
+          data-passkey-csrf="{{ csrf_token('account_step_up') }}"
+          data-passkey-return-to="{{ return_to }}"
+          hidden
+        >
+          <div class="flash-banner flash-danger auth-alert" role="alert" data-passkey-feedback hidden>
+            <p class="flash-text" data-passkey-feedback-text></p>
+          </div>
+          <button type="button" class="btn btn-primary auth-submit" data-passkey-trigger>
+            Mit Passkey bestaetigen
+          </button>
         </div>
       {% endif %}
 
@@ -56,7 +79,7 @@
         </div>
 
         <div class="auth-actions">
-          <button type="submit" class="btn btn-primary auth-submit">Identitaet bestaetigen</button>
+          <button type="submit" class="btn {{ has_passkeys ? 'btn-secondary' : 'btn-primary' }} auth-submit">Mit Passwort bestaetigen</button>
           <a href="{{ return_to }}" class="btn btn-secondary auth-submit">Abbrechen</a>
         </div>
       </form>

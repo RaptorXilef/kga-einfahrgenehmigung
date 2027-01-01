@@ -131,6 +131,11 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
         self::assertIsArray($keepalivePayload);
         self::assertSame('session_expired', $keepalivePayload['error'] ?? null);
 
+        $this->client->request('POST', '/login/passkey/options');
+        $passkeyOptionsResponse = $this->client->getResponse();
+        self::assertSame(403, $passkeyOptionsResponse->getStatusCode());
+        self::assertStringContainsString('no-store', (string) $passkeyOptionsResponse->headers->get('Cache-Control', ''));
+
         $this->client->request('GET', '/logout');
         self::assertSame(405, $this->client->getResponse()->getStatusCode());
     }

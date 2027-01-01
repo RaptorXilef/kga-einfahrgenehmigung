@@ -7,7 +7,7 @@
   <header class="page-header">
     <div>
       <h1 class="page-title">Sicherheit &amp; Zwei-Faktor-Anmeldung</h1>
-      <p class="page-subtitle">Zusaetzlichen Anmeldeschutz, Notfall-Codes und Ihr Passwort verwalten.</p>
+      <p class="page-subtitle">Passkeys, Authenticator-App, Notfall-Codes und Ihr Passwort verwalten.</p>
     </div>
   </header>
 
@@ -16,7 +16,7 @@
       <p class="flash-text">
         Bitte aendern Sie zunaechst Ihr Passwort im Abschnitt unten.
         {% if requires_mfa_setup %}
-          Richten Sie anschliessend die verpflichtende Zwei-Faktor-Anmeldung ein.
+          Richten Sie anschliessend eine Authenticator-App oder einen Passkey ein.
         {% endif %}
       </p>
     </div>
@@ -24,7 +24,7 @@
     <div class="flash-banner flash-warning section-gap" role="alert">
       <p class="flash-text">
         Fuer Ihre Rolle ({{ security_user.role.name }}) ist eine Zwei-Faktor-Anmeldung verpflichtend.
-        Bitte richten Sie unten eine Authenticator-App ein, um alle Bereiche freizuschalten.
+        Bitte richten Sie unten eine Authenticator-App oder einen Passkey ein, um alle Bereiche freizuschalten.
       </p>
     </div>
   {% endif %}
@@ -51,7 +51,7 @@
         <div class="security-status-row">
           <dt>Zwei-Faktor-Anmeldung</dt>
           <dd>
-            {% if totp_enabled %}
+            {% if has_active_mfa %}
               <span class="badge badge-success">Aktiv</span>
             {% elseif requires_mfa_setup %}
               <span class="badge badge-warning">Einrichtung erforderlich</span>
@@ -63,6 +63,10 @@
         <div class="security-status-row">
           <dt>Rollenvorgabe</dt>
           <dd>{{ is_mfa_mandatory ? 'Verpflichtend fuer Ihre Rolle' : 'Freiwillige Zusatzsicherheit' }}</dd>
+        </div>
+        <div class="security-status-row">
+          <dt>Registrierte Passkeys</dt>
+          <dd class="tabular-nums">{{ passkey_count }}</dd>
         </div>
         <div class="security-status-row">
           <dt>Verbleibende Notfall-Codes</dt>
@@ -104,7 +108,7 @@
 
       {% if totp_enabled %}
         <p class="card-text">
-          Ihre Authenticator-App ist aktiv. Bei jeder Anmeldung wird zusaetzlich zum Passwort ein 6-stelliger Einmalcode abgefragt.
+          Ihre Authenticator-App ist aktiv. Bei jeder Passwort-Anmeldung wird zusaetzlich ein 6-stelliger Einmalcode abgefragt.
         </p>
 
         <div class="form-actions">
@@ -133,7 +137,7 @@
 
         {% if not can_disable_totp %}
           <p class="form-hint">
-            Da fuer Ihre Rolle eine Zwei-Faktor-Anmeldung vorgeschrieben ist, kann die Authenticator-App derzeit nicht deaktiviert werden.
+            Da fuer Ihre Rolle eine Zwei-Faktor-Anmeldung vorgeschrieben ist, kann die Authenticator-App erst deaktiviert werden, wenn mindestens ein Passkey hinterlegt ist.
           </p>
         {% endif %}
       {% elseif pending_totp_setup is not null %}
@@ -196,81 +200,197 @@
         </form>
       {% endif %}
     </section>
+  </div>
 
-    <section class="card panel-card" aria-labelledby="security-password-heading">
-      <h2 id="security-password-heading" class="card-title">Passwort aendern</h2>
+  <section class="card panel-card section-gap" aria-labelledby="security-passkeys-heading">
+    <div class="card-title-row">
+      <h2 id="security-passkeys-heading" class="card-title">Passkeys</h2>
+      {{ include('_partials/_info_tip.html.twig', {
+        id: 'passkeys-info-tip',
+        label: 'Hinweise zu Passkeys anzeigen',
+        text: 'Mit einem Passkey melden Sie sich per Geraete-PIN, Fingerabdruck, Gesichtserkennung oder Sicherheitsschluessel direkt und ohne zusaetzlichen Einmalcode an.',
+      }, with_context: false) }}
+    </div>
+
+    <p class="card-text">
+      Hinterlegen Sie ein vertrauenswuerdiges Geraet oder einen Sicherheitsschluessel fuer die schnelle und phishing-sichere Anmeldung.
+    </p>
+
+    <div class="flash-banner flash-danger section-gap" role="alert" data-passkey-feedback hidden>
+      <p class="flash-text" data-passkey-feedback-text></p>
+    </div>
+
+    <p class="form-hint" data-passkey-unsupported hidden>
+      Ihr Browser oder die aktuelle Verbindung unterstuetzt derzeit keine Passkeys.
+    </p>
+
+    {% if passkeys is not empty %}
+      <div class="table-wrap section-gap">
+        <table class="data-table responsive-table" aria-label="Registrierte Passkeys">
+          <thead>
+            <tr>
+              <th scope="col">Bezeichnung</th>
+              <th scope="col">Erstellt am</th>
+              <th scope="col">Zuletzt verwendet</th>
+              <th scope="col">Aktion</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for passkey in passkeys %}
+              <tr>
+                <td data-label="Bezeichnung">{{ passkey.label }}</td>
+                <td data-label="Erstellt am" class="tabular-nums">{{ passkey.createdAt|date('d.m.Y H:i', app_timezone) }}</td>
+                <td data-label="Zuletzt verwendet" class="tabular-nums">
+                  {{ passkey.lastUsedAt is not null ? passkey.lastUsedAt|date('d.m.Y H:i', app_timezone) : 'Noch nie' }}
+                </td>
+                <td data-label="Aktion">
+                  {% if can_delete_passkey %}
+                    <button
+                      type="button"
+                      class="btn btn-danger btn-sm"
+                      data-row-dialog-target="passkey-delete-dialog"
+                      data-row-action="{{ path('app_passkey_delete', {id: passkey.id}) }}"
+                      data-row-csrf="{{ csrf_token('passkey_delete_' ~ passkey.id) }}"
+                      data-row-text-label="{{ passkey.label }}"
+                    >
+                      Entfernen
+                    </button>
+                  {% else %}
+                    <span class="form-hint">Letzter Pflichtfaktor</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if not can_delete_passkey %}
+        <p class="form-hint">
+          Da fuer Ihre Rolle eine Zwei-Faktor-Anmeldung verpflichtend ist, kann der letzte Passkey erst entfernt werden, wenn ein weiterer Passkey oder die Authenticator-App aktiv ist.
+        </p>
+      {% endif %}
+    {% else %}
+      <p class="form-hint">Es sind noch keine Passkeys fuer Ihr Konto hinterlegt.</p>
+    {% endif %}
+
+    {% if requires_mfa_setup or step_up_active %}
       <form
-        method="post"
-        action="{{ path('app_account_security_password') }}"
-        class="stack-form"
-        data-track-unsaved
+        id="passkey-register-form"
+        class="stack-form passkey-register-block"
+        data-passkey-register-form
+        data-passkey-options-url="{{ path('app_passkey_register_options') }}"
+        data-passkey-verify-url="{{ path('app_passkey_register_verify') }}"
+        data-passkey-csrf="{{ csrf_token('passkey_register') }}"
       >
-        <input type="hidden" name="_token" value="{{ csrf_token('profile_password') }}">
-
         <div class="form-field">
-          <label for="security-current-password" class="form-label">Aktuelles Passwort</label>
-          <div class="password-field">
-            <input
-              id="security-current-password"
-              name="current_password"
-              type="password"
-              class="form-input password-input"
-              autocomplete="current-password"
-              required
-            >
-            <button
-              type="button"
-              class="btn btn-secondary password-toggle-btn"
-              data-password-toggle="security-current-password"
-              aria-pressed="false"
-            >
-              Anzeigen
-            </button>
-          </div>
-        </div>
-
-        <div class="form-field">
-          <label for="security-new-password" class="form-label">Neues Passwort (mindestens {{ min_password_length }} Zeichen)</label>
-          <div class="password-field">
-            <input
-              id="security-new-password"
-              name="new_password"
-              type="password"
-              class="form-input password-input"
-              autocomplete="new-password"
-              minlength="{{ min_password_length }}"
-              required
-            >
-            <button
-              type="button"
-              class="btn btn-secondary password-toggle-btn"
-              data-password-toggle="security-new-password"
-              aria-pressed="false"
-            >
-              Anzeigen
-            </button>
-          </div>
-        </div>
-
-        <div class="form-field">
-          <label for="security-confirm-password" class="form-label">Neues Passwort wiederholen</label>
+          <label for="passkey-label" class="form-label">Bezeichnung fuer neuen Passkey</label>
           <input
-            id="security-confirm-password"
-            name="confirm_password"
-            type="password"
+            id="passkey-label"
+            name="label"
+            type="text"
+            maxlength="100"
             class="form-input"
-            autocomplete="new-password"
-            minlength="{{ min_password_length }}"
+            placeholder="z. B. Arbeits-Laptop oder Smartphone"
+            autocomplete="off"
             required
           >
         </div>
 
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary">Passwort aktualisieren</button>
+          <button type="submit" class="btn btn-primary" data-passkey-submit>Passkey hinzufuegen</button>
         </div>
       </form>
-    </section>
-  </div>
+    {% else %}
+      <div class="passkey-register-block">
+        <p class="form-hint">
+          Fuer das Hinzufuegen eines neuen Passkeys ist zunaechst eine kurze Identitaetsbestaetigung erforderlich.
+        </p>
+        <div class="form-actions">
+          <a
+            href="{{ path('app_account_step_up', {return_to: path('app_account_security')}) }}"
+            class="btn btn-secondary"
+          >
+            Identitaet bestaetigen, um Passkey hinzuzufuegen
+          </a>
+        </div>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="card panel-card section-gap" aria-labelledby="security-password-heading">
+    <h2 id="security-password-heading" class="card-title">Passwort aendern</h2>
+    <form
+      method="post"
+      action="{{ path('app_account_security_password') }}"
+      class="stack-form"
+      data-track-unsaved
+    >
+      <input type="hidden" name="_token" value="{{ csrf_token('profile_password') }}">
+
+      <div class="form-field">
+        <label for="security-current-password" class="form-label">Aktuelles Passwort</label>
+        <div class="password-field">
+          <input
+            id="security-current-password"
+            name="current_password"
+            type="password"
+            class="form-input password-input"
+            autocomplete="current-password"
+            required
+          >
+          <button
+            type="button"
+            class="btn btn-secondary password-toggle-btn"
+            data-password-toggle="security-current-password"
+            aria-pressed="false"
+          >
+            Anzeigen
+          </button>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label for="security-new-password" class="form-label">Neues Passwort (mindestens {{ min_password_length }} Zeichen)</label>
+        <div class="password-field">
+          <input
+            id="security-new-password"
+            name="new_password"
+            type="password"
+            class="form-input password-input"
+            autocomplete="new-password"
+            minlength="{{ min_password_length }}"
+            required
+          >
+          <button
+            type="button"
+            class="btn btn-secondary password-toggle-btn"
+            data-password-toggle="security-new-password"
+            aria-pressed="false"
+          >
+            Anzeigen
+          </button>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label for="security-confirm-password" class="form-label">Neues Passwort wiederholen</label>
+        <input
+          id="security-confirm-password"
+          name="confirm_password"
+          type="password"
+          class="form-input"
+          autocomplete="new-password"
+          minlength="{{ min_password_length }}"
+          required
+        >
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Passwort aktualisieren</button>
+      </div>
+    </form>
+  </section>
 
   <dialog id="recovery-regen-dialog" class="app-dialog" aria-labelledby="recovery-regen-dialog-title">
     <form method="post" action="{{ path('app_account_security_recovery_regenerate') }}" class="stack-form">
@@ -303,12 +423,34 @@
         <input type="hidden" name="_token" value="{{ csrf_token('mfa_totp_disable') }}">
 
         <p class="card-text">
-          Soll die Zwei-Faktor-Anmeldung fuer Ihr Konto wirklich deaktiviert werden? Alle gespeicherten Notfall-Codes werden dabei geloescht.
+          Soll die Authenticator-App fuer Ihr Konto wirklich deaktiviert werden? Alle gespeicherten Notfall-Codes werden dabei geloescht.
         </p>
 
         <div class="dialog-actions">
           <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
           <button type="submit" class="btn btn-danger">Jetzt deaktivieren</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+
+  {% if can_delete_passkey and passkeys is not empty %}
+    <dialog id="passkey-delete-dialog" class="app-dialog" aria-labelledby="passkey-delete-dialog-title">
+      <form method="post" action="" class="stack-form">
+        <div class="dialog-header">
+          <h2 id="passkey-delete-dialog-title" class="dialog-title">Passkey entfernen</h2>
+          <button type="button" class="btn-icon" data-dialog-close aria-label="Dialog schliessen"><span aria-hidden="true">X</span></button>
+        </div>
+
+        <input type="hidden" name="_token" value="">
+
+        <p class="card-text">
+          Soll der Passkey <strong data-dialog-text="label"></strong> wirklich aus Ihrem Konto entfernt werden?
+        </p>
+
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          <button type="submit" class="btn btn-danger">Passkey entfernen</button>
         </div>
       </form>
     </dialog>
