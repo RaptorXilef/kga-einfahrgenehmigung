@@ -1,8 +1,8 @@
-# 02 - Domain-Rechenkern und Datenmodell (SharedKernel)
+# 02 - Domain-Rechenkern und Datenmodell (SharedKernel & Permit)
 
-Dieses Dokument beschreibt den in **Phase 2A** eingefuehrten Clean-Room-Domain-Rechenkern unter `src/SharedKernel/Domain/` sowie die verbindlichen Datenmodell-Konventionen fuer die Fach-Slices (`Permit`, `Voucher`, `Finance`, `Reporting`).
+Dieses Dokument beschreibt den in **Phase 2A** eingefuehrten Clean-Room-Domain-Rechenkern unter `src/SharedKernel/Domain/`, den in **Phase 3A** ergaenzten reinen `Permit/Domain`-Rechenkern unter `src/Permit/Domain/` sowie die verbindlichen Datenmodell-Konventionen fuer die Fach-Slices (`Permit`, `Voucher`, `Finance`, `Reporting`).
 
-Alle Klassen in `src/SharedKernel/Domain/` sind reine PHP-Value-Objects bzw. Attribute mit **0 Symfony- und 0 Doctrine-Abhaengigkeiten** (erzwungen durch `deptrac.yaml` und `final readonly class`). Phase 2A benoetigt **0 Datenbank-Migrationen**.
+Alle Klassen in `src/SharedKernel/Domain/` und `src/Permit/Domain/` sind reine PHP-Klassen bzw. Enums/Attribute mit **0 Symfony- und 0 Doctrine-Abhaengigkeiten** (erzwungen durch `deptrac.yaml` und `final readonly class`). Phase 2A benoetigt **0 Datenbank-Migrationen**; Phase 3A fuehrt die Tabellen `permits` und `pending_permit_verifications` ein (`Version20270103000100`).
 
 ## Clean-Room-Prinzip: Keine Legacy-Platzhalter in der Domain
 
@@ -84,7 +84,120 @@ Ganzzahliger EUR-Cent-Rechenkern ohne Gleitkomma-Rundungsfehler:
 
 ## Attribut `#[EncryptedField]`
 
-`src/SharedKernel/Domain/Attribute/EncryptedField.php` definiert das reine PHP-Property-Attribut `#[\Attribute(\Attribute::TARGET_PROPERTY)]`, mit dem verschluesselte Fachspalten in kommenden Entities (z. B. `Permit`, `Finance`) deklarativ fuer `DoctrineFieldEncryptionListener` markiert werden. Details zur Verschluesselung, zum Key-Ring und zur Ausnahme `UserEntity::$totpSecretEncrypted` stehen in [03 - Sicherheit, Authentifizierung und Verschluesselung](./03-sicherheit-authentifizierung-und-verschluesselung.md).
+`src/SharedKernel/Domain/Attribute/EncryptedField.php` definiert das reine PHP-Property-Attribut `#[\Attribute(\Attribute::TARGET_PROPERTY)]`, mit dem verschluesselte Fachspalten in Entities (seit Phase 3A u. a. `PermitEntity` und `PendingPermitVerificationEntity`, in Folgephasen z. B. `Finance`) deklarativ fuer `DoctrineFieldEncryptionListener` markiert werden. Details zur Verschluesselung, zum Key-Ring und zur Ausnahme `UserEntity::$totpSecretEncrypted` stehen in [03 - Sicherheit, Authentifizierung und Verschluesselung](./03-sicherheit-authentifizierung-und-verschluesselung.md).
+
+## Reiner `Permit/Domain`-Rechenkern (Phase 3A)
+
+Alle Klassen und Enums unter `src/Permit/Domain/` haben **0 Symfony- und 0 Doctrine-Abhaengigkeiten** und nutzen ausschliesslich PHP-Standardtypen sowie `SharedKernel\Domain` (`ClockInterface`, `AppTimezone`, `MoneyCents`, `PermitCode`, `PlotNumber`, `LicensePlate`). Fehler werden einheitlich als `PermitDomainException` (`extends \DomainException`) geworfen.
+
+### Enums in `src/Permit/Domain/`
+
+| Enum                   | Datei                                        | Cases (Backing-Wert)                                                                       | Hilfsmethoden                                            |
+| ---------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| `PermitLifecycleState` | `src/Permit/Domain/PermitLifecycleState.php` | `ACTIVE` (`active`), `ARCHIVED` (`archived`), `CANCELLED` (`cancelled`)                    | `label()`, `isActive()`, `isArchived()`, `isCancelled()` |
+| `PermitPaymentStatus`  | `src/Permit/Domain/PermitPaymentStatus.php`  | `UNPAID` (`unpaid`), `PAID` (`paid`), `FREE` (`free`), `WAIVED` (`waived`)                 | `isSettled()` (`PAID`/`FREE`/`WAIVED`), `label()`        |
+| `VehicleType`          | `src/Permit/Domain/VehicleType.php`          | `PKW` (`pkw`), `LKW` (`lkw`), `SHARING` (`sharing`)                                        | `showsCompany()`, `requiresLicensePlate()`, `label()`    |
+| `PermitTemplateType`   | `src/Permit/Domain/PermitTemplateType.php`   | `STANDARD` (`standard`), `PERMANENT` (`permanent`)                                         | `label()`                                                |
+| `PermitCheckStatus`    | `src/Permit/Domain/PermitCheckStatus.php`    | `VALID`, `REST_TIME`, `FUTURE`, `EXPIRED`, `UNPAID`, `SUSPENDED`, `CANCELLED`, `NOT_FOUND` | `isEntryAllowed()`, `highLevelCategory()`, `label()`     |
+
+### `PermitTemplate` & `PermitTemplateCatalog`
+
+`PermitTemplate` kapselt `key`, `type`, `label`, `fixedDays` (`null` = freier Spezialzeitraum), `pricesByVehicleType` (vollstaendig fuer alle `VehicleType::cases()` als ganzzahlige `MoneyCents`) und `isPublic`.
+
+- **Inklusive Berliner Enddatums-Regel (`computeEndDate()`):** Start- und Enddatum werden in `AppTimezone::default()` (`Europe/Berlin`) auf `00:00:00` normalisiert. Bei fester Laufzeit gilt `validUntil = validFrom + max(0, fixedDays - 1) Tage` (z. B. 7 Tage ab `01.05.` enden inklusiv am `07.05.`). Bei freier Laufzeit (`fixedDays === null`) ist ein explizites Enddatum `>= validFrom` Pflicht.
+- **`PermitTemplateCatalog` (10 Standard-Vorlagen):**
+
+| Key           | Typ         | Bezeichnung                          | Feste Tage | PKW (Cent) | LKW (Cent) | Sharing (Cent) | Oeffentlich |
+| ------------- | ----------- | ------------------------------------ | ---------- | ---------- | ---------- | -------------- | ----------- |
+| `std_7`       | `standard`  | Ausnahmegenehmigung 7 Tage           | `7`        | `300`      | `1000`     | `300`          | Ja          |
+| `std_14`      | `standard`  | Ausnahmegenehmigung 14 Tage          | `14`       | `500`      | `1500`     | `500`          | Nein        |
+| `std_30`      | `standard`  | Ausnahmegenehmigung 1 Monat          | `30`       | `1000`     | `2500`     | `1000`         | Nein        |
+| `perm_3`      | `permanent` | Dauereinfahrgenehmigung (1 Quartal)  | `90`       | `2000`     | `5000`     | `2000`         | Nein        |
+| `perm_6`      | `permanent` | Dauereinfahrgenehmigung (2 Quartale) | `180`      | `3500`     | `8000`     | `3500`         | Nein        |
+| `perm_9`      | `permanent` | Dauereinfahrgenehmigung (3 Quartale) | `270`      | `6000`     | `15000`    | `6000`         | Nein        |
+| `perm_12`     | `permanent` | Dauereinfahrgenehmigung (Gesamtjahr) | `365`      | `6000`     | `15000`    | `6000`         | Nein        |
+| `custom_std`  | `standard`  | Spezialzeitraum (Standard)           | `null`     | `0`        | `0`        | `0`            | Nein        |
+| `custom_perm` | `permanent` | Spezialzeitraum (Dauereinfahrt)      | `null`     | `0`        | `0`        | `0`            | Nein        |
+| `std_klause`  | `standard`  | Ausnahmegenehmigung Klause           | `null`     | `0`        | `0`        | `0`            | Nein        |
+
+Oeffentliche API: `all()`, `publicTemplates()`, `has(string $key)`, `get(string $key)`, `computeEndDate()`.
+
+### `OpeningHoursAndHolidayResolver` (Computus, Saisons & DST)
+
+Modelle in `src/Permit/Domain/`: `TimeSlot` (`HH:MM`, `start < end`, `contains()`, `toDisplay()`), `SeasonSchedule` (`MM-DD`-Grenzen inkl. jahresuebergreifender Bereiche, ISO-Wochentage `1..7`), `OpeningHoursRule` (`seasons`, `useAutoHolidays`, `customHolidays`), `OpeningHoursPeriodBlock` und `HolidayEntry`.
+
+- **Reiner UTC-Oster-Computus ohne `ext-calendar`:** `computeEasterSundayUtc(int $year)` implementiert den gregorianischen Meeus/Jones/Butcher-Algorithmus fuer Jahre `1583..9999` in UTC (funktioniert auf jedem Shared Hosting auch ohne `ext-calendar`).
+- **Berliner Feiertage (`holidaysForYear()`):**
+  - Fixe Feiertage: `01-01` (Neujahr), `03-08` (Internationaler Frauentag), `05-01` (Tag der Arbeit), `10-03` (Tag der Deutschen Einheit), `12-25` (1. Weihnachtstag), `12-26` (2. Weihnachtstag).
+  - Bewegliche Feiertage relativ zu Ostersonntag: `-2` (Karfreitag), `+1` (Ostermontag), `+39` (Christi Himmelfahrt), `+50` (Pfingstmontag).
+  - Konfigurierbare `customHolidays` als `MM-DD` (jaehrlich) oder `YYYY-MM-DD` (jahresspezifisch); `OpeningHoursRule::berlinDefault()` setzt standardmaessig `'12-24' => 'Heiligabend'`.
+  - Ergebnisse werden pro Jahr im Resolver gecacht (`$holidaysCache`).
+- **Standard-Saisonzeiten (`OpeningHoursRule::berlinDefault()`):**
+  - **Sommerzeit (`04-01` bis `09-30`):** Mo-Sa `07:00-13:00` und `15:00-20:00` (Mittagsruhe `13:00-15:00`), So geschlossen.
+  - **Winterzeit (`10-01` bis `03-31`, jahresuebergreifend):** Mo-Sa `07:00-20:00` (keine Mittagsruhe), So geschlossen.
+  - An Feiertagen liefert `slotsForDate()` eine leere Liste (`isRestrictedDay() === true`).
+- **DST-sichere Slot-Suche (`nextAvailableSlot()`):** Normalisiert Ausgangszeitpunkte in `AppTimezone::default()` auf lokale Mitternacht (`00:00:00`), iteriert tageweise bis `$maxDaysAhead` (Standard `14`) und konstruiert jeden Slot-Beginn explizit in der lokalen Zeitzone `Europe/Berlin`. Dadurch bleiben Sommer-/Winterzeit-Umstellungen exakt.
+- Weitere Methoden: `isHoliday()`, `holidayName()`, `seasonForDate()`, `isEntryAllowedAt()`, `isQuietHoursAt()`, `openingHoursForDateRange()`, `holidaysInRange()`.
+
+### `PermitFinancialCalculator` & `PermitPricingConfig`
+
+Reine Ganzzahl-Arithmetik auf Basis von `MoneyCents` (keine Gleitkomma-Rundungsfehler). Standardwerte in `PermitPricingConfig::defaults()`: `paymentDueDays = 14`, `paymentDueDaysBeforeValidity = 1`, `paymentDueNotifyDays = 2`, `reminderCooldownDays = 7`, `requirePaymentForValidity = true`, `usagePattern = 'EFG-{{code}}-{{nachname}}-{{vorname}}'`.
+
+- **Preise & Rabatte:** `basePrice()`, `applyDiscount()` (deckelt auf `MoneyCents::zero()`), `applyPercentDiscount()`, `initialPaymentStatus()` (`FREE` bei `0` Cent, sonst `UNPAID`).
+- **Faelligkeitsdatum (`calculateDueDate()`):** `max(createdAt + 14 Tage, validFrom - 1 Tag)`, jeweils auf `23:59:59` in `Europe/Berlin` gesetzt.
+- **Ueberfaelligkeitsstufen (`overdueLevel()`):**
+  - `0`: Zahlung abgeschlossen (`isSettled()`) oder `now <= dueDate`.
+  - `1`: `dueDate < now <= dueDate + paymentDueNotifyDays` (Standard `+2 Tage`).
+  - `2`: darueber hinaus ueberfaellig.
+- **Mahn-Cooldown (`canSendReminder()`):** `false` bei bezahlter/kostenfreier/erlassener Genehmigung; sonst `true`, wenn noch keine Mahnung gesendet wurde oder `now >= lastReminderAt + reminderCooldownDays` (Standard `7` Tage).
+- **SEPA-Verwendungszweck (`formatWireTransferReference()`):** Extrahiert das letzte Code-Segment nach `-`, transliteriert deutsche Umlaute (`Ae/Oe/Ue/ae/oe/ue/ss`), entfernt unzulaessige Sonderzeichen (erlaubt `[A-Za-z0-9 .:/-]`), kollabiert Leerzeichen/Bindestriche und begrenzt hart auf `SEPA_MAX_REFERENCE_LENGTH = 140` Zeichen.
+
+### `PermitCheckEvaluator` & Sicherheitsgrenze Public vs. Staff
+
+Eingabe ist ein unveraenderliches `PermitCheckSnapshot`-DTO (oder `null` fuer `NOT_FOUND`). Ausgabe ist `PermitCheckResult` (ausschliesslich typisierte DTOs, **0 rohes HTML**).
+
+- **Auswertungs-Rangfolge (`evaluate()`):**
+  1. `$permit === null` -> `NOT_FOUND`
+  2. `isSuspended === true` -> `SUSPENDED`
+  3. `lifecycleState === CANCELLED` -> `CANCELLED`
+  4. `requirePaymentForValidity && !$paymentStatus->isSettled()` -> `UNPAID`
+  5. `now < validFrom 00:00:00` -> `FUTURE`
+  6. `now > validUntil 23:59:59 || lifecycleState === ARCHIVED` -> `EXPIRED`
+  7. `isEntryAllowedAt(now)` -> `VALID`
+  8. sonst -> `REST_TIME` (inkl. `nextAvailableSlot` und `expiresBeforeNextSlot`).
+- **Strikte Public-vs.-Staff-Sicherheitsgrenze:** Nur bei explizitem `$includeStaffDetails = true` (autorisiertes Personal) wird `PermitStaffCheckDetails` befuellt (`suspensionReason`, `internalComment`, `applicantFullName`, `company`, `email`, `paymentStatus`, `lifecycleState`). Im oeffentlichen Aufruf (`false`) bleibt `staffDetails === null`, sodass Sperrgruende und interne Daten niemals nach aussen gelangen.
+
+### `PermitLifecyclePolicy`, `PermitCodeGenerator` & `PermitBlindIndexContext`
+
+- **`PermitLifecyclePolicy`:** Erzwingt zulaessige Zustandsuebergaenge mit `PermitDomainException`: `assertCanSuspend()`, `assertCanUnsuspend()`, `assertCanMarkPaid()`, `assertCanWaivePayment()`, `assertCanCancel()`, `assertCanArchive()`, `assertCanAnonymize()`, `assertCanEdit()`. Anonymisierte Genehmigungen (`isAnonymized === true`) sperren saemtliche weiteren Mutationen.
+- **`PermitCodeGenerator`:** Erzeugt zufaellige Codes mit `random_int()` aus dem eindeutigen 32-Zeichen-Alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (ohne verwechselbare Zeichen `0`, `O`, `1`, `I`), Standardlaenge `RANDOM_LENGTH = 8`. Optionales alphanumerisches Praefix (`1..10` Zeichen) oder Legacy-Langformat (`useLongCode = true`: `<PREFIX>-<PLOT4>-<PLATE_OR_TYPE>-<RAND8>`, Standard-Praefix `ZM`).
+- **`PermitBlindIndexContext`:** Zentrale Kontext-Konstanten fuer `BlindIndexInterface`: `LICENSE_PLATE = 'license_plate'` und `EMAIL = 'email'`.
+
+## Vereinheitlichtes Clean-Room-Datenmodell (`permits` & `pending_permit_verifications`)
+
+Phase 3A legt die beiden Kern-Tabellen des Permit-Slices an (`Version20270103000100`, MariaDB 10.4+ & SQLite parity):
+
+### `permits` (`PermitEntity`)
+
+Zentrale Tabelle fuer Einfahrgenehmigungen ohne Legacy-Platzhalter:
+
+- **Identitaet & Status:** `id` (`VARCHAR(36)` PK), `code` (`VARCHAR(50)` UNIQUE), `lifecycle_state` (`active|archived|cancelled`), `payment_status` (`unpaid|paid|free|waived`), `is_suspended` (Boolean, Default `0`), `is_anonymized` (Boolean, Default `0`), `anonymized_at` (`DATETIME NULL`, UTC).
+- **Genehmigung & Zeitraum:** `template_key` (`VARCHAR(40)`), `vehicle_type` (`pkw|lkw|sharing`), `purpose` (`VARCHAR(120)`), `valid_from` (`DATE`, Berlin), `valid_until` (`DATE`, Berlin), `price_cents` (`INT`, Default `0`), `voucher_code` (`VARCHAR(50) NULL`), `discount_cents` (`INT`, Default `0`), `agreements_json` (`JSON`/`CLOB NULL`).
+- **Verschluesselte PII- & Notizspalten (`#[EncryptedField]`, alle nullable):** `suspension_reason`, `first_name`, `last_name`, `email`, `phone`, `company`, `license_plate`, `internal_comment`. Optionale Kennzeichen (z. B. bei `lkw`/`sharing`) werden als echtes `NULL` gespeichert.
+- **Suchspalten & Blind-Indizes:** `plot_number` (`VARCHAR(20) NULL`), `license_plate_blind_index` (`VARCHAR(64) NULL`), `email_blind_index` (`VARCHAR(64) NULL`).
+- **Zeitstempel (UTC):** `paid_at`, `last_reminder_at`, `created_at`, `updated_at`.
+- **Irreversible DSGVO-Anonymisierung (`applyAnonymization()`):** Setzt `is_anonymized = true` und `anonymized_at` (UTC) und ueberschreibt saemtliche 8 verschluesselten Spalten sowie `plot_number`, `license_plate_blind_index` und `email_blind_index` mit echtem `NULL` (keine magischen Platzhalter wie `'---'` oder Parzelle `'0'`).
+- **Repository (`PermitRepository`):** Bietet `findByCode()`, `existsByCode()`, `findByLicensePlateBlindIndexes()`, `findByPlotNumber()`, `findByEmailBlindIndexes()`, `existsOverlappingActivePermitForPlate()` (sicher `false` bei leerer Liste) sowie paginierte Filterung via `findPaginated(PermitListFilter): PermitListPage` (geklemmt auf `perPage` `1..100`).
+
+### `pending_permit_verifications` (`PendingPermitVerificationEntity`)
+
+Staging-Tabelle fuer Double-Opt-In-Pruefungen vor Anlage einer endgueltigen `PermitEntity` (z. B. Phase 3B `/verify`):
+
+- **Tokens (niemals im Klartext):** `token_hash` (`VARCHAR(64)` UNIQUE, SHA-256), `short_code_hash` (`VARCHAR(64)`, SHA-256).
+- **Status & Kollisionspruefung:** `stage` (`pending` / `verified`), `plot_number` (`VARCHAR(20)`), `valid_from` (`DATE`), `valid_until` (`DATE`), `license_plate_blind_index` (`VARCHAR(64) NULL`), `email_blind_index` (`VARCHAR(64)`).
+- **Verschluesselte Nutzlast:** `payload_encrypted` (`#[EncryptedField]`, `LONGTEXT`/`CLOB NOT NULL`).
+- **Lebenszyklus (UTC):** `expires_at`, `verified_at` (`NULL` bis Verifikation), `created_at`. `markVerified()` setzt `stage = 'verified'`, `verified_at` und aktualisiert `expires_at`.
+- **Repository (`PendingPermitVerificationRepository`):** `findValidByTokenHash()`, `findValidByShortCodeHash()`, `deleteExpiredBefore()` und `countRecentByEmailBlindIndexes()`.
 
 ## Weiterfuehrende Dokumente
 

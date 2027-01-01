@@ -21,4 +21,5 @@ Zentrale Dokumentationsuebersicht fuer den Clean-Room-Neubau der **KGA Einfahrge
 - [Roadmap & 3-Teile-Workflow](./todo/04-roadmap-und-workflow.md) - Phasenplan `0A` bis `8` inkl. Split `1A`/`1B` und `2A`/`2B`
 - [Phasenprotokoll Phase 1](./todo/phasen/phase-01.md) - Fortschritt und append-only Umsetzungsprotokoll fuer Phase 1A / 1B
 - [Phasenprotokoll Phase 2](./todo/phasen/phase-02.md) - Fortschritt und append-only Umsetzungsprotokoll fuer Phase 2A / 2B
+- [Phasenprotokoll Phase 3](./todo/phasen/phase-03.md) - Fortschritt und append-only Umsetzungsprotokoll fuer Phase 3A / 3B / 3C
 - [Terminal-Regeln](./antigravity-terminal-rules.md) - Allow-/Deny-Regeln fuer lokale und Agent-Terminals

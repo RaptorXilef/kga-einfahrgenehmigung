@@ -1,4 +1,5 @@
 framework:
+    default_locale: de
     secret: '%env(APP_SECRET)%'
     http_method_override: false
     handle_all_throwables: true

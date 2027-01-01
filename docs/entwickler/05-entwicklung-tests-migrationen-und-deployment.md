@@ -81,6 +81,32 @@ Phase 2A (SharedKernel-Value-Objects, versionierter AES-256-GCM-Key-Ring, HMAC-B
 - **Indizes:** `idx_audit_logs_occurred_at (occurred_at)`, `idx_audit_logs_action (action)`, `idx_audit_logs_actor_type (actor_type)`, `idx_audit_logs_actor_user_id (actor_user_id)`, `idx_audit_logs_actor_role_id (actor_role_id)` sowie Komposit-Index `idx_audit_logs_sa_occurred (is_superadmin_event, occurred_at)` fuer performante Standardabfragen ohne Superadmin-Eintraege.
 - **Keine SQL-`DEFAULT`-Werte auf `JSON`/`TEXT`/`CLOB`-Spalten** (nur `DEFAULT NULL`).
 
+### `Version20270103000100` (Phase 3A: `permits` und `pending_permit_verifications`)
+
+- Legt die Tabellen `permits` und `pending_permit_verifications` idempotent (`tablesExist(...)`) fuer **MariaDB 10.4+/MySQL** (`InnoDB`, `utf8mb4_unicode_ci`) und **SQLite** an.
+- **Keine SQL-`DEFAULT`-Werte auf `TEXT`/`LONGTEXT`/`CLOB`/`JSON`-Spalten** (nur `DEFAULT NULL` bzw. `NOT NULL` ohne Default).
+- **Typen-Paritaet:** MariaDB nutzt `TINYINT(1)`, `INT`, `LONGTEXT`, `JSON`; SQLite nutzt `BOOLEAN`, `INTEGER`, `CLOB`.
+- **Tabelle `permits`:**
+  - Primaer- & Eindeutigkeitsindex: `PRIMARY KEY (id)` (`VARCHAR(36)`), `UNIQUE INDEX uniq_permits_code (code)`.
+  - Status-/Zeitraum-/Finanzspalten: `lifecycle_state`, `payment_status`, `is_suspended` (Default `0`), `is_anonymized` (Default `0`), `anonymized_at`, `template_key`, `vehicle_type`, `purpose`, `valid_from` (`DATE`), `valid_until` (`DATE`), `price_cents` (Default `0`), `voucher_code`, `discount_cents` (Default `0`), `agreements_json`, `paid_at`, `last_reminder_at`, `created_at`, `updated_at`.
+  - Verschluesselte PII-/Notizspalten (`#[EncryptedField]`, alle `DEFAULT NULL`): `suspension_reason`, `first_name`, `last_name`, `email`, `phone`, `company`, `license_plate`, `internal_comment`.
+  - Such-/Blind-Index-Spalten (alle `DEFAULT NULL`): `plot_number` (`VARCHAR(20)`), `license_plate_blind_index` (`VARCHAR(64)`), `email_blind_index` (`VARCHAR(64)`).
+  - Indizes: Einzelindizes auf `lifecycle_state`, `payment_status`, `is_anonymized`, `valid_from`, `valid_until`, `plot_number`, `license_plate_blind_index`, `email_blind_index`, `created_at` sowie Komposit-Indizes `idx_permits_lifecycle_dates (lifecycle_state, valid_from, valid_until)`, `idx_permits_payment_lifecycle (payment_status, lifecycle_state)` und `idx_permits_plot_dates (plot_number, lifecycle_state, valid_from, valid_until)`.
+- **Tabelle `pending_permit_verifications`:**
+  - Primaer- & Token-Hash-Indizes: `PRIMARY KEY (id)` (`VARCHAR(36)`), `UNIQUE INDEX uniq_ppv_token_hash (token_hash)`, `INDEX idx_ppv_short_code_hash (short_code_hash)`.
+  - Weitere Spalten: `stage` (`VARCHAR(16)`), `plot_number` (`VARCHAR(20)`), `license_plate_blind_index` (`VARCHAR(64) DEFAULT NULL`), `email_blind_index` (`VARCHAR(64) NOT NULL`), `valid_from` (`DATE`), `valid_until` (`DATE`), `payload_encrypted` (`LONGTEXT`/`CLOB NOT NULL`), `expires_at` (`DATETIME NOT NULL`), `verified_at` (`DATETIME DEFAULT NULL`), `created_at` (`DATETIME NOT NULL`).
+  - Weitere Indizes: `idx_ppv_stage_expires (stage, expires_at)`, `idx_ppv_collision (plot_number, valid_from, valid_until)`, `idx_ppv_email_bi (email_blind_index)`, `idx_ppv_plate_bi (license_plate_blind_index)` und `idx_ppv_expires_at (expires_at)`.
+
+## Laufzeit- & Dev-Mode-Konfiguration (Phase 3A & Dev-Toolbar-Fixes)
+
+- **`config/packages/framework.yaml`:** Setzt `default_locale: de` (Phase 3A) sowie `property_info.with_constructor_extractor: true` (bereinigt Deprecation-Warnungen).
+- **`config/services.yaml`:** Registriert die sechs zustandsfreien `Permit/Domain`-Services explizit fuer DI: `PermitTemplateCatalog`, `OpeningHoursAndHolidayResolver`, `PermitFinancialCalculator`, `PermitCheckEvaluator`, `PermitLifecyclePolicy` und `PermitCodeGenerator`. `PermitFieldSecretRotationParticipant` wird durch `_instanceof` automatisch mit `app.secret_rotation_participant` getaggt.
+- **Dev-Mode-Fixes (vorherige Commits `07f57dee` & `a0a617f3`):**
+  - `SecurityHeadersSubscriber` lockert die CSP ausschliesslich bei `kernel.environment === 'dev'` fuer Symfony Web Debug Toolbar und Vite HMR (`127.0.0.1:5173`); `prod`, `test` und Default bleiben strikt fail-closed.
+  - `config/routes/pentatrion_vite.yaml` (`when@dev`) registriert `_profiler_vite` unter `/_profiler/vite` vor der Wildcard-Route `/_profiler/{token}` aus `web_profiler.yaml`, damit die Web Debug Toolbar im Dev-Betrieb fehlerfrei laedt.
+  - `config/packages/doctrine.yaml` setzt `controller_resolver.auto_mapping: false`.
+  - `config/packages/doctrine_php84.php` aktiviert `doctrine.orm.enable_native_lazy_objects: true` bedingt nur ab `PHP_VERSION_ID >= 80400`, damit PHP 8.3 (CI / Shared Webhosting) keine `LogicException` ausloest.
+
 ## Umgebungsvariablen (Phase 1B-1, 1B-2 & 2A)
 
 Konfiguriert in `.env` (leere/neutrale Vorgaben), `.env.test` (Test-Platzhalter) und `config/services.yaml`:
@@ -181,7 +207,7 @@ Unter Windows kann der gemeinsam genutzte CLI-OPcache (`opcache.enable_cli=1`) d
 - **ParaTest-Worker-Isolation (`TEST_TOKEN`):** `App\Kernel::getCacheDir()` trennt Cache-Ordner (`var/cache/test_w<token>`), SQLite-Datei (`%kernel.cache_dir%/data_test.db`), Cache-Prefix und Monolog-Logs strikt pro Worker.
 - **SQLite-Template-DB-Copy:** `tests/Functional/DatabaseWebTestCase.php` erzeugt pro Worker einmalig eine Schema-Hash-gebundene SQLite-Vorlage (`<dbPath>.<sha256-16>.template.db`) und setzt Datenbanken zwischen Tests per `copy()` zurueck. Fuer MariaDB (`composer test-mariadb`) und `:memory:` greift `TestDatabaseCleaner::dropAllTables()`.
 - **E2E-Bootstrap (`scripts/e2e-bootstrap.php`):** Legt neben dem Superadmin (`admin` via `app:identity:bootstrap-superadmin`, mit real AES-256-GCM-verschluesseltem deterministischem TOTP-Secret und 4 Notfall-Codes) sowie dem Standard-Testbenutzer `inspector` (`role_inspector`, ohne MFA) vier dedizierte Superadmin-Konten (`admin_light`, `admin_dark`, `admin_mobile`, `admin_passkey`) mit eigenen TOTP-Secrets in der isolierten E2E-SQLite-Datenbank an. So werden 30-Sekunden-TOTP-Replay-Kollisionen zwischen parallelen/aufeinanderfolgenden Playwright-Specs ausgeschlossen. `APP_ENCRYPTION_KEY` wird aus Umgebung oder `.env.test` geladen. Seit Phase 2B seedet das Skript zusaetzlich zwei repraesentative `audit_logs`-Eintraege (`auth.login.success` als `staff` und `role.updated` als `superadmin`), damit `/system/audit-log` in den E2E-Checks mit gefuellten Zeilen und `<details>`-JSON geprueft wird.
-- **Guard-, Phase-1A-, Phase-1B-1-, Phase-1B-2-, Phase-2A- & Phase-2B-Suites:**
+- **Guard-, Phase-1A-, Phase-1B-1-, Phase-1B-2-, Phase-2A-, Phase-2B- & Phase-3A-Suites:**
   - `SecurityHardeningTest` (Header inkl. `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, `/login/2fa`, `/account/security`, `/account/step-up`, **`/system/audit-log`**, HTTP `401` JSON + `no-store` fuer anonyme `POST /api/session/keepalive`, HTTP `403` + `no-store` fuer `POST /login/passkey/options` ohne gueltiges CSRF-Token, Twig-CSP-Scan, 0 `<dialog>` in Tabellen)
   - `MigrationsSchemaSyncTest`
   - `NPlusOneQueryGuardTest` (auch in `scripts/test-mariadb.php`; seit Phase 2B inkl. **`delta === 0`-Pruefung fuer `/system/audit-log`** beim Skalieren von 2 auf 8 Eintraege, `<= 8` SQL-Queries)
@@ -190,10 +216,13 @@ Unter Windows kann der gemeinsam genutzte CLI-OPcache (`opcache.enable_cli=1`) d
   - `tests/Functional/Identity/Phase1B2PasskeyWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php`)
   - `tests/Functional/SharedKernel/Phase2AEncryptionAndRotationWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php` Smoke-Liste; prueft CLI `--dry-run` / `--execute`, Idempotenz, Key-Ring-Rotation `v1:` -> `v2:<keyId8>:` und Blind-Index-Lookup)
   - `tests/Functional/System/Phase2BAuditLogWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php` Smoke-Liste; prueft Identity-Event-Verdrahtung, Rollen-Momentaufnahme, Secret-Redaktion, Fail-Closed-Filter inkl. manipuliertem `?include_superadmin=1` und `/system/audit-log`-Workflow)
+  - `tests/Functional/Permit/Phase3APermitPersistenceAndRotationTest.php` (ebenfalls in `scripts/test-mariadb.php` Smoke-Liste; prueft Persistenz, Feldverschluesselung, Blind-Index-Lookup, Kollisionspruefung, DSGVO-Anonymisierung mit echtem `NULL` sowie Key-Rotation und Dry-Run-Abbruch bei korrupten Zeilen fuer `permits` und `pending_permit_verifications`)
   - `tests/Unit/Identity/Domain/*` (`AccessPolicyTest`, `Base32CodecTest`, `EffectivePermissionsTest`, `MfaPolicyTest`, `PermissionCatalogTest`, `RecoveryCodeServiceTest`, `RoleIdTest`, `SafeRedirectPathTest`, `TotpGeneratorTest`, `UsernameTest`)
+  - `tests/Unit/Permit/Domain/*` (`OpeningHoursAndHolidayResolverTest`, `PermitCheckEvaluatorTest`, `PermitCodeGeneratorTest`, `PermitFinancialCalculatorTest`, `PermitLifecyclePolicyTest`, `PermitTemplateCatalogTest`; Infection-Ergebnis Phase 3A: `750` Mutanten, `703` getoetet, `100%` Mutation Code Coverage, `93.73%` Covered Code MSI)
   - `tests/Unit/SharedKernel/Domain/*` (`EmailAddressTest`, `LicensePlateTest`, `MoneyCentsTest`, `PlotNumberTest`, `VoucherCodeTest`)
   - `tests/Unit/SharedKernel/Infrastructure/Crypto/*` (`Aes256GcmSecretEncryptorTest` inkl. Key-Ring/`needsReencryption`, `DoctrineFieldEncryptionListenerTest`, `HmacBlindIndexServiceTest`)
   - `tests/Unit/System/Domain/*` (`AuditContextRedactorTest`, `AuditLogFilterTest`, `AuditVisibilityPolicyTest`) sowie `tests/Unit/System/Infrastructure/Persistence/Entity/AuditLogEntityTest.php`
+  - `tests/Unit/SharedKernel/Infrastructure/Http/SecurityHeadersSubscriberTest.php` und `tests/Functional/DevWebDebugToolbarTest.php` (Dev-Toolbar-CSP- und `/_profiler/vite`-Regressionstests)
   - `tests/Frontend/app-shell.test.ts`, `tests/Frontend/session-idle.test.ts` und `tests/Frontend/passkeys.test.ts`
   - `accessibility-axe.spec.ts` (Light & Dark WCAG 2.1 AA, inkl. `/system/audit-log`), `mobile-overflow.spec.ts` (`360px`, inkl. `/system/audit-log`), `security-mfa-and-idle.spec.ts` (realer TOTP-Login, `/account/security`, Idle-Warndialog + `POST /api/session/keepalive`, `BroadcastChannel`-Multi-Tab-Logout) und `passkeys-webauthn.spec.ts` (realer Chromium-CDP-Virtual-Authenticator `ctap2`/`internal` auf `http://localhost:8089`: Registrierung, Axe-Audit, passwortloser Login direkt zu `/dashboard` ohne `/login/2fa`, Passkey-Step-Up und Loeschung via `#passkey-delete-dialog`).
 

@@ -1,6 +1,6 @@
 # 03 - Sicherheit, Authentifizierung und Verschluesselung
 
-Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigung** mit Fokus auf den in Phase 1A, 1B-1, 1B-2, 2A und 2B umgesetzten Authentifizierungs-, MFA-, WebAuthn-Passkey-, Key-Ring-Verschluesselungs-, Blind-Index-, Key-Rotations-, Audit-Log-, Sitzungs-, RBAC-, Header- und Upload-Schutz.
+Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigung** mit Fokus auf den in Phase 1A, 1B-1, 1B-2, 2A, 2B und 3A umgesetzten Authentifizierungs-, MFA-, WebAuthn-Passkey-, Key-Ring-Verschluesselungs-, Blind-Index-, Key-Rotations-, Audit-Log-, Sitzungs-, RBAC-, Header- und Upload-Schutz.
 
 ## Passwort-Hashing & Legacy-bcrypt-Upgrade
 
@@ -107,6 +107,11 @@ Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigu
   - **Atomare Rotation (`--execute`):** Alle `rotate()`-Laeufe laufen gemeinsam in einer einzigen `$connection->transactional(...)`-Transaktion. Tritt bei einem Teilnehmer ein Fehler auf, wirft der Service `CryptoException` und rollt die gesamte Rotation zurueck.
 - **Identity-Teilnehmer (`src/Identity/Infrastructure/Crypto/UserTotpSecretRotationParticipant.php`):**
   - Name `identity.user_totp_secrets`. Prueft alle nicht-leeren `users.totp_secret_encrypted`-Zeilen per DBAL, verifiziert die Entschluesselung und verschluesselt ausschliesslich Zeilen mit `needsReencryption() === true` auf das aktuelle `v2:<keyId8>:`-Format neu (idempotent).
+- **Permit-Teilnehmer (`src/Permit/Infrastructure/Crypto/PermitFieldSecretRotationParticipant.php`, Phase 3A):**
+  - Name `permit.encrypted_fields` (`PARTICIPANT_NAME`), durch `_instanceof` in `config/services.yaml` automatisch als `app.secret_rotation_participant` getaggt.
+  - Rotiert per DBAL **beide** Tabellen: `permits` (8 Spalten: `first_name`, `last_name`, `email`, `phone`, `company`, `license_plate`, `internal_comment`, `suspension_reason`) sowie `pending_permit_verifications` (`payload_encrypted`).
+  - Ist `APP_BLIND_INDEX_KEY` leer (Blind-Indizes werden per HKDF aus `APP_ENCRYPTION_KEY` abgeleitet), berechnet der Teilnehmer `license_plate_blind_index` und `email_blind_index` (Kontexte aus `PermitBlindIndexContext`) automatisch fuer beide Tabellen neu, inklusive Parsing der entschluesselten JSON-Nutzlast von `pending_permit_verifications`.
+  - Schlaegt bei irgendeiner Zeile die Entschluesselung fehl, meldet `dryRun()` den Fehler ohne einen einzigen Schreibzugriff; `SecretRotationService` bricht daraufhin vor dem Oeffnen der Schreibtransaktion ab.
 - **CLI-Kommando (`src/System/Infrastructure/Console/RotateEncryptionKeyCommand.php`):**
   - Name: `app:security:rotate-encryption-key`.
   - Optionen: `--dry-run` (Standard, nur Prueflauf ohne DB-Schreibzugriffe) oder `--execute` (transaktionale Neuverschluesselung). Gleichzeitige Angabe beider Optionen wird mit `Command::INVALID` abgelehnt.
@@ -211,6 +216,22 @@ Alle sicherheits- und verwaltungsrelevanten Ereignisse werden ueber den Cross-Sl
   - `UserController`: `user.created`, `user.updated`, `user.activated`, `user.deactivated`, `user.password_reset`, `user.deleted`.
 - **`RotateEncryptionKeyCommand` (`src/System/Infrastructure/Console/RotateEncryptionKeyCommand.php`):** Schreibt bei `--execute` (`$report->executed`) den Eintrag `system.encryption.key_rotated` mit Akteur `AuditActor::systemCron('app:security:rotate-encryption-key')` und den Zaehlern `total`, `rotated`, `already_current`.
 
+## Permit-Feldverschluesselung, Token-Hashes & Blind-Indizes (Phase 3A)
+
+- **`#[EncryptedField]` auf `PermitEntity` (8 Spalten):** `suspension_reason`, `first_name`, `last_name`, `email`, `phone`, `company`, `license_plate` und `internal_comment` werden durch `DoctrineFieldEncryptionListener` beim Flush bedingungslos im Format `v2:<keyId8>:` verschluesselt und beim Laden transparent entschluesselt. Optionale Felder (z. B. `license_plate` bei `lkw`/`sharing` oder nach Anonymisierung) bleiben echtes `NULL`.
+- **`#[EncryptedField]` auf `PendingPermitVerificationEntity`:** Die gesamte JSON-Antragsnutzlast liegt verschluesselt in `payload_encrypted` (`LONGTEXT`/`CLOB NOT NULL`).
+- **Keine Klartext-Verifikationstokens:** `pending_permit_verifications` speichert ausschliesslich 64-stellige SHA-256-Hashes in `token_hash` (`UNIQUE`) und `short_code_hash` (niemals rohe E-Mail-Tokens oder Kurz-Codes).
+- **HMAC-Blind-Indizes:** `license_plate_blind_index` und `email_blind_index` werden ueber `BlindIndexInterface` mit den Kontexten `PermitBlindIndexContext::LICENSE_PLATE` (`license_plate`) und `PermitBlindIndexContext::EMAIL` (`email`) gebildet. Suchabfragen in `PermitRepository` und `PendingPermitVerificationRepository` nutzen `computeAllForLookup()`, sodass Treffer auch waehrend laufender Key-Rotationen erhalten bleiben.
+
+## Keine Nutzerdaten (PII) in URLs / Query-Parametern
+
+Verbindliche Sicherheits- und Datenschutz-Invariante fuer alle bestehenden und kommenden oeffentlichen sowie internen Routen (insbesondere Phasen `3B`, `3C`, `4`, `5`, `6`):
+
+1. **Keine PII in Query-Strings:** Personenbezogene Daten (Kennzeichen, Vor-/Nachnamen, E-Mail-Adressen, Telefonnummern, Firmennamen sowie Parzellen-Suchanfragen) duerfen **niemals** in URL-Query-Parametern uebertragen werden. Dadurch bleiben Browser-Historie, Webserver-Access-Logs, Reverse-Proxy-Logs und HTTP-`Referer`-Header frei von PII.
+2. **CSRF-geschuetzte `POST`-Suche:** Schnellabfragen (`Kennzeichen <-> Parzelle`) und PII-Filter nutzen CSRF-geschuetztes `POST` (z. B. `POST`-Formular mit PRG-Session-Filterzustand oder `POST`-JSON-Endpunkt). In `GET`-URLs sind ausschliesslich nicht-personenbezogene Strukturfilter zulaessig (z. B. `lifecycle_state`, `payment_status`, `vehicle_type`, `page`).
+3. **Einmalige Verifikations- und Magic-Link-Tokens:** Routen, die ein Token per Link entgegennehmen (z. B. `/verify`, Magic-Links), setzen zwingend `Referrer-Policy: no-referrer` und `Cache-Control: no-store, private` und leiten nach Auswertung sofort per HTTP `303 See Other` auf eine saubere, tokenfreie URL um.
+4. **Explizite Ausnahmen & Header-Tokens:** Auf `GET /check?code=...` ist ausschliesslich der opake, zufaellige `PermitCode` erlaubt (Kompatibilitaet fuer gedruckte QR-Codes). Technische Tokens fuer Automatisierung und Deployment duerfen niemals in URLs stehen, sondern ausschliesslich in HTTP-Headern (`X-Cron-Token`, `X-Deploy-Token`).
+
 ## HTTP-Security-Header, CSP & `no-store`
 
 `App\SharedKernel\Infrastructure\Http\SecurityHeadersSubscriber` (`KernelEvents::RESPONSE`, Prioritaet `-255`) setzt fuer alle Hauptrequests (ausser `/_wdt` und `/_profiler`):
@@ -226,6 +247,7 @@ Alle sicherheits- und verwaltungsrelevanten Ereignisse werden ueber den Cross-Sl
   - `font-src 'self'`
   - `connect-src 'self'`
   - `frame-ancestors 'none'` (nur `/embed` und `/embed/*` erlauben konfigurierbare `https://`-Origins via `APP_EMBED_FRAME_ANCESTORS`)
+  - **Abgrenzung `APP_ENV=dev`:** Ausschliesslich in der lokalen Entwicklungsumgebung (`kernel.environment === 'dev'`) lockert `SecurityHeadersSubscriber` die Direktiven fuer die Symfony Web Debug Toolbar und Vite HMR (`'unsafe-inline'`, `'unsafe-eval'`, `http://127.0.0.1:5173`, `ws://127.0.0.1:5173`). In `prod`, `test` und jedem Default bleiben alle Direktiven unveraendert strikt (fail-closed).
 - **Framing:** `X-Frame-Options: DENY` (ausser wenn `/embed` eine gueltige `frame-ancestors`-Allowlist nutzt).
 - **Weitere Header:**
   - `X-Content-Type-Options: nosniff`

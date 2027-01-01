@@ -38,6 +38,13 @@ services:
     App\Contracts\Crypto\BlindIndexInterface: '@App\SharedKernel\Infrastructure\Crypto\HmacBlindIndexService'
     App\Contracts\Audit\AuditLoggerInterface: '@App\System\Infrastructure\Audit\DoctrineAuditLogger'
 
+    App\Permit\Domain\PermitTemplateCatalog: ~
+    App\Permit\Domain\OpeningHoursAndHolidayResolver: ~
+    App\Permit\Domain\PermitFinancialCalculator: ~
+    App\Permit\Domain\PermitCheckEvaluator: ~
+    App\Permit\Domain\PermitLifecyclePolicy: ~
+    App\Permit\Domain\PermitCodeGenerator: ~
+
 when@test:
     parameters:
         app.recovery_code_bcrypt_cost: 4
