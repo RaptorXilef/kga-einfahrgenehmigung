@@ -14,6 +14,8 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
     public function __construct(
         #[Autowire(param: 'app.embed_frame_ancestors')]
         private string $embedFrameAncestors = '',
+        #[Autowire(param: 'kernel.environment')]
+        private string $environment = 'prod',
     ) {
     }
 
@@ -50,16 +52,28 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
             $headers->set('X-Frame-Options', 'DENY');
         }
 
+        $isDev = $this->environment === 'dev';
+
         $cspDirectives = [
             "default-src 'self'",
             "base-uri 'self'",
             "form-action 'self'",
             "object-src 'none'",
-            "script-src 'self'",
-            "style-src 'self'",
-            "img-src 'self' data:",
-            "font-src 'self'",
-            "connect-src 'self'",
+            $isDev
+                ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://127.0.0.1:5173"
+                : "script-src 'self'",
+            $isDev
+                ? "style-src 'self' 'unsafe-inline' http://127.0.0.1:5173"
+                : "style-src 'self'",
+            $isDev
+                ? "img-src 'self' data: http://127.0.0.1:5173"
+                : "img-src 'self' data:",
+            $isDev
+                ? "font-src 'self' http://127.0.0.1:5173"
+                : "font-src 'self'",
+            $isDev
+                ? "connect-src 'self' http://127.0.0.1:5173 ws://127.0.0.1:5173"
+                : "connect-src 'self'",
             $frameAncestorsDirective,
         ];
 
