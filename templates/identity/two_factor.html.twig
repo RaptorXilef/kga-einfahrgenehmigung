@@ -1,0 +1,90 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Zwei-Faktor-Anmeldung - KGA Einfahrgenehmigung{% endblock %}
+
+{% block body %}
+  <section class="auth-shell" aria-labelledby="two-factor-heading">
+    <div class="card auth-card">
+      <header class="auth-header">
+        <div class="auth-logo-wrap">
+          <img
+            src="/assets/img/logo/kga.webp"
+            alt="Logo KGA Einfahrgenehmigung"
+            class="auth-logo"
+            width="64"
+            height="64"
+          >
+        </div>
+        <h1 id="two-factor-heading" class="auth-title">Zwei-Faktor-Anmeldung</h1>
+        <p class="auth-subtitle">
+          Geben Sie den aktuellen 6-stelligen Code aus Ihrer Authenticator-App ein, um die Anmeldung abzuschliessen.
+        </p>
+      </header>
+
+      {{ include('_partials/_flashes.html.twig', {flashes: app.flashes}, with_context: false) }}
+
+      {% if error_message is defined and error_message is not null %}
+        <div class="flash-banner flash-danger auth-alert" role="alert">
+          <p class="flash-text">{{ error_message }}</p>
+        </div>
+      {% endif %}
+
+      <form action="{{ path('app_login_2fa') }}" method="post" class="auth-form" novalidate>
+        <input type="hidden" name="_token" value="{{ csrf_token('login_2fa') }}">
+
+        <div class="form-field">
+          <label for="totp-code" class="form-label">6-stelliger Bestaetigungscode</label>
+          <input
+            id="totp-code"
+            name="code"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="12"
+            class="form-input tabular-nums"
+            placeholder="123456"
+            required
+          >
+        </div>
+
+        <div class="auth-actions">
+          <button type="submit" class="btn btn-primary auth-submit">Anmeldung bestaetigen</button>
+        </div>
+      </form>
+
+      <details class="security-details"{% if show_recovery_section %} open{% endif %}>
+        <summary class="security-details-summary">Notfall-Code verwenden</summary>
+        <form action="{{ path('app_login_2fa') }}" method="post" class="auth-form security-details-body" novalidate>
+          <input type="hidden" name="_token" value="{{ csrf_token('login_2fa') }}">
+
+          <p class="card-text">
+            Falls Sie keinen Zugriff auf Ihre Authenticator-App haben, koennen Sie einen Ihrer einmaligen Notfall-Codes eingeben.
+          </p>
+
+          <div class="form-field">
+            <label for="recovery-code" class="form-label">Notfall-Code</label>
+            <input
+              id="recovery-code"
+              name="recovery_code"
+              type="text"
+              autocomplete="off"
+              maxlength="32"
+              class="form-input tabular-nums"
+              placeholder="ABCD-EFGH-JKLM"
+              required
+            >
+          </div>
+
+          <div class="auth-actions">
+            <button type="submit" class="btn btn-secondary auth-submit">Mit Notfall-Code anmelden</button>
+          </div>
+        </form>
+      </details>
+
+      <form method="post" action="{{ path('app_logout') }}" class="auth-secondary-action">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+        <button type="submit" class="btn btn-secondary auth-submit">Abbrechen und abmelden</button>
+      </form>
+    </div>
+  </section>
+{% endblock %}

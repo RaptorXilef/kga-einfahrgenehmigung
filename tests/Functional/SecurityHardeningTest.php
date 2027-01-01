@@ -102,7 +102,16 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
 
     public function testProtectedRoutesFailClosedForAnonymousRequestsAndEnforceNoStoreHeaders(): void
     {
-        foreach (['/dashboard', '/profile', '/users', '/roles', '/avatars/user/missing'] as $route) {
+        foreach ([
+            '/dashboard',
+            '/profile',
+            '/users',
+            '/roles',
+            '/avatars/user/missing',
+            '/login/2fa',
+            '/account/security',
+            '/account/step-up',
+        ] as $route) {
             $this->client->request('GET', $route);
             $response = $this->client->getResponse();
             self::assertTrue(
@@ -112,6 +121,15 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
             self::assertStringContainsString('/login', (string) $response->headers->get('Location'));
             self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control', ''));
         }
+
+        // Anonymous keepalive must fail closed with HTTP 401 JSON + no-store (never 302 HTML).
+        $this->client->request('POST', '/api/session/keepalive');
+        $keepaliveResponse = $this->client->getResponse();
+        self::assertSame(401, $keepaliveResponse->getStatusCode());
+        self::assertStringContainsString('no-store', (string) $keepaliveResponse->headers->get('Cache-Control', ''));
+        $keepalivePayload = json_decode((string) $keepaliveResponse->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($keepalivePayload);
+        self::assertSame('session_expired', $keepalivePayload['error'] ?? null);
 
         $this->client->request('GET', '/logout');
         self::assertSame(405, $this->client->getResponse()->getStatusCode());

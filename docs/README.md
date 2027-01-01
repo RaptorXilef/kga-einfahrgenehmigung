@@ -9,6 +9,7 @@ Zentrale Dokumentationsuebersicht fuer den Clean-Room-Neubau der **KGA Einfahrge
 - [Benutzerhandbuch](./benutzerhandbuch/README.md) - Leitfaeden fuer Verwaltung, Vorstand, Finanzen, Sachbearbeitung, Pruefer vor Ort und Paechter
   - [01 - Erste Schritte und Anmeldung](./benutzerhandbuch/01-erste-schritte-und-login.md)
   - [02 - Benutzer, Rollen und Berechtigungen](./benutzerhandbuch/02-benutzer-rollen-und-berechtigungen.md)
+  - [03 - Kontosicherheit, Zwei-Faktor-Anmeldung (2FA) und Sitzungen](./benutzerhandbuch/03-kontosicherheit-mfa-und-sitzungen.md)
 - [Entwickler-Dokumentation](./entwickler/README.md) - Architektur, Sicherheit, Frontend/CSP, Quality-Gates, Migrationen und Shared-Webhosting-/VServer-Deployment
   - [01 - Architektur und Vertical Slices](./entwickler/01-architektur-und-slices.md)
   - [03 - Sicherheit, Authentifizierung und Verschluesselung](./entwickler/03-sicherheit-authentifizierung-und-verschluesselung.md)

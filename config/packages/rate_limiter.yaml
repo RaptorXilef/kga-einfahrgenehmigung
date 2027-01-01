@@ -1,0 +1,10 @@
+framework:
+    rate_limiter:
+        mfa_totp:
+            policy: sliding_window
+            limit: 5
+            interval: '5 minutes'
+        step_up:
+            policy: sliding_window
+            limit: 5
+            interval: '5 minutes'

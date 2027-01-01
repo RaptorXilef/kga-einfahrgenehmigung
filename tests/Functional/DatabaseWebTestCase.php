@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Contracts\Crypto\SecretEncryptorInterface;
+use App\Identity\Domain\RecoveryCodeService;
+use App\Identity\Domain\TotpGenerator;
+use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\Tests\Support\MutableClock;
 use App\Tests\Support\TestDatabaseCleaner;
 use Doctrine\DBAL\Connection;
@@ -48,6 +52,12 @@ abstract class DatabaseWebTestCase extends WebTestCase
                 }
             }
         }
+    }
+
+    protected function tearDown(): void
+    {
+        $this->clock->reset();
+        parent::tearDown();
     }
 
     private function resetDatabase(EntityManagerInterface $entityManager): void
@@ -133,5 +143,74 @@ abstract class DatabaseWebTestCase extends WebTestCase
         $connection->executeStatement('PRAGMA journal_mode = MEMORY');
         $connection->executeStatement('PRAGMA temp_store = MEMORY');
         $connection->executeStatement('PRAGMA foreign_keys = ON');
+    }
+
+    /**
+     * @param list<string>|null $plainRecoveryCodes
+     */
+    protected function enableTotpForUser(
+        UserEntity $user,
+        ?string $plainSecret = null,
+        ?array &$plainRecoveryCodes = null,
+    ): string {
+        $secret = $plainSecret ?? TotpGenerator::generateSecret();
+        $codes = RecoveryCodeService::generateCodes(4);
+        $plainRecoveryCodes = $codes;
+
+        /** @var SecretEncryptorInterface $encryptor */
+        $encryptor = static::getContainer()->get(SecretEncryptorInterface::class);
+        $user->enableTotp(
+            $encryptor->encrypt($secret),
+            null,
+            RecoveryCodeService::hashCodes($codes, 4),
+            $this->clock->now(),
+        );
+        $this->entityManager->flush();
+
+        return $secret;
+    }
+
+    protected function loginUserWithMfa(string $identifier, string $password, ?string $totpSecret = null): void
+    {
+        $crawler = $this->client->request('GET', '/login');
+        $loginToken = (string) $crawler->filter('input[name="_csrf_token"]')->attr('value');
+
+        $this->client->request('POST', '/login', [
+            '_username' => $identifier,
+            '_password' => $password,
+            '_csrf_token' => $loginToken,
+        ]);
+        self::assertTrue($this->client->getResponse()->isRedirect());
+
+        $afterLogin = $this->client->followRedirect();
+        if ($totpSecret === null) {
+            return;
+        }
+
+        self::assertSame('/login/2fa', $this->client->getRequest()->getPathInfo());
+        $twoFactorToken = (string) $afterLogin->filter('form[action="/login/2fa"] input[name="_token"]')->first()->attr('value');
+        $code = TotpGenerator::codeForSlice($totpSecret, TotpGenerator::currentSlice($this->clock->now()->getTimestamp()));
+
+        $this->client->request('POST', '/login/2fa', [
+            '_token' => $twoFactorToken,
+            'code' => $code,
+        ]);
+        self::assertTrue($this->client->getResponse()->isRedirect());
+        $this->client->followRedirect();
+    }
+
+    protected function verifyStepUp(string $password, string $returnTo = '/dashboard'): void
+    {
+        $crawler = $this->client->request('GET', '/account/step-up?return_to='.rawurlencode($returnTo));
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+
+        $token = (string) $crawler->filter('form[action="/account/step-up"] input[name="_token"]')->attr('value');
+        $this->client->request('POST', '/account/step-up', [
+            '_token' => $token,
+            'return_to' => $returnTo,
+            'password' => $password,
+        ]);
+        self::assertTrue($this->client->getResponse()->isRedirect($returnTo));
+        $this->client->followRedirect();
     }
 }

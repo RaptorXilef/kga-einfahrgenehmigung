@@ -9,22 +9,22 @@ use App\SharedKernel\Domain\Time\AppTimezone;
 
 final class MutableClock implements ClockInterface
 {
-    private ?\DateTimeImmutable $fixedNow = null;
+    private static ?\DateTimeImmutable $fixedNow = null;
 
     public function setNow(?\DateTimeImmutable $now): void
     {
-        $this->fixedNow = $now;
+        self::$fixedNow = $now;
     }
 
     public function reset(): void
     {
-        $this->fixedNow = null;
+        self::$fixedNow = null;
     }
 
     public function today(): \DateTimeImmutable
     {
-        if ($this->fixedNow !== null) {
-            return $this->fixedNow->setTime(0, 0, 0);
+        if (self::$fixedNow !== null) {
+            return self::$fixedNow->setTime(0, 0, 0);
         }
 
         return new \DateTimeImmutable('today', AppTimezone::default());
@@ -32,8 +32,8 @@ final class MutableClock implements ClockInterface
 
     public function now(): \DateTimeImmutable
     {
-        if ($this->fixedNow !== null) {
-            return $this->fixedNow;
+        if (self::$fixedNow !== null) {
+            return self::$fixedNow;
         }
 
         return new \DateTimeImmutable('now', AppTimezone::default());

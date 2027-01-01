@@ -1,17 +1,25 @@
 import { expect, test } from '@playwright/test';
 import {
   attachZeroErrorGuards,
+  completeTotpChallenge,
   loadFixture,
-  loginAs,
   runAxeAudit,
   setThemeCookie,
+  submitPasswordLogin,
   type ThemePreference,
 } from './helpers.ts';
 
 const AUDIT_THEMES: readonly ThemePreference[] = ['light', 'dark'];
 
 const PUBLIC_ROUTES: readonly string[] = ['/login'];
-const AUTHENTICATED_ROUTES: readonly string[] = ['/dashboard', '/profile', '/users', '/roles'];
+const AUTHENTICATED_ROUTES: readonly string[] = [
+  '/dashboard',
+  '/profile',
+  '/users',
+  '/roles',
+  '/account/security',
+  '/account/step-up',
+];
 
 test.describe('WCAG 2.1 AA accessibility audit in Light and Dark Mode', () => {
   for (const theme of AUDIT_THEMES) {
@@ -27,15 +35,21 @@ test.describe('WCAG 2.1 AA accessibility audit in Light and Dark Mode', () => {
         await runAxeAudit(page, `${route} [${theme}]`);
       }
 
-      if (AUTHENTICATED_ROUTES.length > 0) {
-        const fixture = loadFixture();
-        await loginAs(page, fixture.adminEmail, fixture.adminPassword);
+      const fixture = loadFixture();
+      const account = theme === 'dark' ? fixture.adminAccounts.dark : fixture.adminAccounts.light;
+      await submitPasswordLogin(page, account.email, account.password);
 
-        for (const route of AUTHENTICATED_ROUTES) {
-          await page.goto(route);
-          await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-          await runAxeAudit(page, `${route} [${theme}]`);
-        }
+      // Audit /login/2fa in pending-MFA state before completing TOTP.
+      await expect(page).toHaveURL(/\/login\/2fa$/);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await runAxeAudit(page, `/login/2fa [${theme}]`);
+
+      await completeTotpChallenge(page, account.totpSecret);
+
+      for (const route of AUTHENTICATED_ROUTES) {
+        await page.goto(route);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await runAxeAudit(page, `${route} [${theme}]`);
       }
 
       await guard.assertZeroErrors();

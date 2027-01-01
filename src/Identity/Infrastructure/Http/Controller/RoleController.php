@@ -12,6 +12,7 @@ use App\Identity\Infrastructure\Avatar\AvatarStorageService;
 use App\Identity\Infrastructure\Persistence\Entity\RoleEntity;
 use App\Identity\Infrastructure\Persistence\Repository\RoleRepository;
 use App\Identity\Infrastructure\Security\SecurityUser;
+use App\Identity\Infrastructure\Security\StepUpService;
 use App\SharedKernel\Domain\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -27,12 +28,13 @@ final class RoleController extends AbstractController
     public function __construct(
         private readonly RoleRepository $roleRepository,
         private readonly AvatarStorageService $avatarStorage,
+        private readonly StepUpService $stepUpService,
         private readonly ClockInterface $clock,
     ) {
     }
 
     #[Route('/roles', name: 'app_roles_index', methods: ['GET'])]
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $actor = $this->requireSecurityUser();
         $actorPerms = $actor->getEffectivePermissions();
@@ -77,6 +79,7 @@ final class RoleController extends AbstractController
             'role_rows' => $roleRows,
             'grantable_permission_groups' => $grantablePermissionGroups,
             'actor_is_superadmin' => $actorPerms->isSuperadmin(),
+            'step_up_active' => $this->stepUpService->isVerified($request),
         ]);
     }
 
@@ -97,6 +100,13 @@ final class RoleController extends AbstractController
             $this->addFlash('danger', 'Die ausgewaehlte Rolle wurde nicht gefunden.');
 
             return $this->redirectToRoute('app_roles_index');
+        }
+
+        if ($existingRole !== null) {
+            $stepUpRedirect = $this->stepUpService->requireOrRedirect($request, $this->generateUrl('app_roles_index'));
+            if ($stepUpRedirect !== null) {
+                return $stepUpRedirect;
+            }
         }
 
         try {
@@ -209,6 +219,11 @@ final class RoleController extends AbstractController
     {
         $actor = $this->requireSecurityUser();
         $this->assertValidCsrf('role_delete_'.$id, $request->request->getString('_token'));
+
+        $stepUpRedirect = $this->stepUpService->requireOrRedirect($request, $this->generateUrl('app_roles_index'));
+        if ($stepUpRedirect !== null) {
+            return $stepUpRedirect;
+        }
 
         $role = $this->roleRepository->findById($id);
         if ($role === null) {

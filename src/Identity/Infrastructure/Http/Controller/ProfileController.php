@@ -6,6 +6,7 @@ namespace App\Identity\Infrastructure\Http\Controller;
 
 use App\Identity\Domain\AccessPolicy;
 use App\Identity\Domain\IdentityInvariantException;
+use App\Identity\Domain\MfaPolicy;
 use App\Identity\Domain\PermissionCatalog;
 use App\Identity\Domain\Username;
 use App\Identity\Infrastructure\Avatar\AvatarStorageService;
@@ -59,6 +60,13 @@ final class ProfileController extends AbstractController
             'profile_user' => $userEntity,
             'grouped_effective_permissions' => $groupedEffective,
             'min_password_length' => AccessPolicy::MIN_PASSWORD_LENGTH,
+            'totp_enabled' => $userEntity->hasTotpEnabled(),
+            'mfa_mandatory' => MfaPolicy::isMfaMandatory($userEntity->isSuperadmin(), $userEntity->getRole()->getId()),
+            'mfa_requires_setup' => MfaPolicy::requiresMandatorySetup(
+                $userEntity->isSuperadmin(),
+                $userEntity->getRole()->getId(),
+                $userEntity->hasTotpEnabled(),
+            ),
         ]);
     }
 

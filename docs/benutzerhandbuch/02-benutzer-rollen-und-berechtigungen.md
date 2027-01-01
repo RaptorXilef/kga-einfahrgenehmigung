@@ -57,6 +57,17 @@ Ueber die Filterleiste oben koennen Sie nach **Benutzername oder E-Mail**, **Rol
 - **Avatar:** Laedt ein neues Profilbild (PNG, JPG oder WebP, max. 2 MB, max. 2048 x 2048 Pixel, kein SVG) hoch oder entfernt es.
 - **Loeschen:** Oeffnet einen Bestaetigungsdialog und entfernt das Konto dauerhaft inkl. zugehoerigem Avatar-Bild.
 
+### Zusaetzliche Passwort-Bestaetigung (Step-Up) bei sensiblen Aenderungen
+
+Fuer sicherheitskritische Eingriffe in der Benutzerverwaltung verlangt das System eine frische Passwort-Bestaetigung unter `/account/step-up` (standardmaessig **10 Minuten** gueltig):
+
+- **Benutzer anlegen:** wenn das neue Konto den Status **Superadmin** oder die Rolle **Administrator** erhaelt.
+- **Benutzer bearbeiten:** wenn sich Rolle, Superadmin-Status, Aktiv-Status oder Direktrechte aendern.
+- **Benutzerpasswort zuruecksetzen** (`/users/{id}/password`).
+- **Benutzerkonto loeschen** (`/users/{id}/delete`).
+
+Ein Hinweisbanner oben auf `/users` zeigt an, wenn aktuell keine frische Bestaetigung vorliegt, und bietet den direkten Link **Identitaet bestaetigen**. Details zum Ablauf finden Sie in [03 - Kontosicherheit, Zwei-Faktor-Anmeldung (2FA) und Sitzungen](./03-kontosicherheit-mfa-und-sitzungen.md).
+
 ## Rollenverwaltung (`/roles`)
 
 Voraussetzung: Das Recht **Rollen und Rechte verwalten** (`system.roles.manage`).
@@ -85,6 +96,7 @@ Systemrollen sind mit dem Hinweis **Systemrolle** gekennzeichnet und **koennen n
 
 - Ueber **Symbol** koennen Sie jeder bearbeitbaren Rolle ein eigenes Rasterbild (PNG, JPG oder WebP, max. 2 MB) zuweisen oder es entfernen.
 - Ueber **Loeschen** lassen sich **nur benutzerdefinierte Rollen** entfernen, denen **aktuell kein Benutzerkonto** mehr zugewiesen ist. Ist eine Rolle noch in Benutzung, weisen Sie den betroffenen Konten zuerst eine andere Rolle zu.
+- **Passwort-Bestaetigung (Step-Up):** Sowohl das **Bearbeiten bestehender Rollen** als auch das **Loeschen von Rollen** erfordert eine frische Passwort-Bestaetigung unter `/account/step-up` (standardmaessig **10 Minuten** gueltig). Ein Hinweisbanner oben auf `/roles` informiert darueber und verlinkt direkt auf **Identitaet bestaetigen**.
 
 ## Eingebaute Sicherheits- und Anti-Lockout-Regeln
 

@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
@@ -5,9 +6,22 @@ import { type BrowserContext, expect, type Page } from '@playwright/test';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
-interface E2eFixture {
+interface AdminFixtureAccount {
+  email: string;
+  password: string;
+  totpSecret: string;
+}
+
+export interface E2eFixture {
   adminEmail: string;
   adminPassword: string;
+  adminTotpSecret: string;
+  adminRecoveryCodes: string[];
+  adminAccounts: {
+    light: AdminFixtureAccount;
+    dark: AdminFixtureAccount;
+    mobile: AdminFixtureAccount;
+  };
   userEmail: string;
   userPassword: string;
 }
@@ -30,6 +44,50 @@ interface ZeroErrorGuard {
 
 const BASE_URL = 'http://127.0.0.1:8089';
 const THEME_COOKIE_NAME = 'app_theme';
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+function decodeBase32(input: string): Buffer {
+  const clean = input
+    .toUpperCase()
+    .replace(/[\s-]+/g, '')
+    .replace(/=+$/g, '');
+  const bytes: number[] = [];
+  let buffer = 0;
+  let bitsLeft = 0;
+
+  for (const char of clean) {
+    const val = BASE32_ALPHABET.indexOf(char);
+    if (val < 0) {
+      throw new Error(`Invalid Base32 character: ${char}`);
+    }
+    buffer = (buffer << 5) | val;
+    bitsLeft += 5;
+    if (bitsLeft >= 8) {
+      bitsLeft -= 8;
+      bytes.push((buffer >> bitsLeft) & 0xff);
+    }
+  }
+
+  return Buffer.from(bytes);
+}
+
+function generateTotpCode(base32Secret: string, timestampMs = Date.now()): string {
+  const key = decodeBase32(base32Secret);
+  const slice = Math.floor(timestampMs / 1000 / 30);
+  const counter = Buffer.alloc(8);
+  counter.writeUInt32BE(Math.floor(slice / 0x1_0000_0000), 0);
+  counter.writeUInt32BE(slice >>> 0, 4);
+
+  const hmac = createHmac('sha1', key).update(counter).digest();
+  const offset = (hmac[hmac.length - 1] ?? 0) & 0x0f;
+  const binary =
+    (((hmac[offset] ?? 0) & 0x7f) << 24) |
+    (((hmac[offset + 1] ?? 0) & 0xff) << 16) |
+    (((hmac[offset + 2] ?? 0) & 0xff) << 8) |
+    ((hmac[offset + 3] ?? 0) & 0xff);
+
+  return String(binary % 1_000_000).padStart(6, '0');
+}
 
 export function loadFixture<T = E2eFixture>(): T {
   const fixturePath = path.resolve(process.cwd(), 'var/e2e/fixture.json');
@@ -82,7 +140,7 @@ export async function attachZeroErrorGuards(page: Page): Promise<ZeroErrorGuard>
   };
 }
 
-export async function loginAs(page: Page, email: string, password: string): Promise<void> {
+export async function submitPasswordLogin(page: Page, email: string, password: string): Promise<void> {
   await page.goto('/login');
   await page.locator('#login-identifier').fill(email);
   await page.locator('#login-password').fill(password);
@@ -91,6 +149,27 @@ export async function loginAs(page: Page, email: string, password: string): Prom
     page.locator('form[action="/login"] button[type="submit"]').click(),
   ]);
   await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+}
+
+export async function completeTotpChallenge(page: Page, totpSecret: string): Promise<void> {
+  const code = generateTotpCode(totpSecret);
+  await page.locator('#totp-code').fill(code);
+  await Promise.all([
+    page.waitForURL((url) => !url.pathname.endsWith('/login/2fa')),
+    page.locator('form[action="/login/2fa"]').first().locator('button[type="submit"]').click(),
+  ]);
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+}
+
+export async function loginAs(page: Page, email: string, password: string, totpSecret?: string): Promise<void> {
+  await submitPasswordLogin(page, email, password);
+
+  if (new URL(page.url()).pathname === '/login/2fa') {
+    if (!totpSecret) {
+      throw new Error(`Account ${email} requires TOTP 2FA on /login/2fa, but no totpSecret was supplied.`);
+    }
+    await completeTotpChallenge(page, totpSecret);
+  }
 }
 
 export async function setThemeCookie(context: BrowserContext, theme: ThemePreference): Promise<void> {

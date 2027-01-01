@@ -24,6 +24,8 @@ final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInte
     private string $roleName;
     private ?string $avatarPath;
     private EffectivePermissions $effectivePermissions;
+    private bool $totpEnabled;
+    private int $passkeyCount;
 
     public function __construct(
         string $id,
@@ -37,6 +39,8 @@ final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInte
         string $roleName,
         ?string $avatarPath,
         EffectivePermissions $effectivePermissions,
+        bool $totpEnabled = false,
+        int $passkeyCount = 0,
     ) {
         $this->id = $id;
         $this->username = $username;
@@ -50,9 +54,11 @@ final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInte
         $this->roleName = $roleName;
         $this->avatarPath = $avatarPath;
         $this->effectivePermissions = $effectivePermissions;
+        $this->totpEnabled = $totpEnabled;
+        $this->passkeyCount = $passkeyCount;
     }
 
-    public static function fromEntity(UserEntity $entity): self
+    public static function fromEntity(UserEntity $entity, int $passkeyCount = 0): self
     {
         return new self(
             id: $entity->getId(),
@@ -66,6 +72,8 @@ final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInte
             roleName: $entity->getRole()->getName(),
             avatarPath: $entity->getAvatarPath(),
             effectivePermissions: $entity->resolveEffectivePermissions(),
+            totpEnabled: $entity->hasTotpEnabled(),
+            passkeyCount: $passkeyCount,
         );
     }
 
@@ -117,6 +125,21 @@ final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInte
     public function getEffectivePermissions(): EffectivePermissions
     {
         return $this->effectivePermissions;
+    }
+
+    public function hasTotpEnabled(): bool
+    {
+        return $this->totpEnabled;
+    }
+
+    public function getPasskeyCount(): int
+    {
+        return $this->passkeyCount;
+    }
+
+    public function hasActiveMfa(): bool
+    {
+        return $this->totpEnabled || $this->passkeyCount > 0;
     }
 
     public function getUserIdentifier(): string
@@ -187,6 +210,8 @@ final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInte
             'roleId' => $this->roleId,
             'roleName' => $this->roleName,
             'avatarPath' => $this->avatarPath,
+            'totpEnabled' => $this->totpEnabled,
+            'passkeyCount' => $this->passkeyCount,
         ];
     }
 
@@ -206,6 +231,8 @@ final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInte
         $this->roleId = is_string($data['roleId'] ?? null) ? $data['roleId'] : '';
         $this->roleName = is_string($data['roleName'] ?? null) ? $data['roleName'] : '';
         $this->avatarPath = is_string($data['avatarPath'] ?? null) ? $data['avatarPath'] : null;
+        $this->totpEnabled = (bool) ($data['totpEnabled'] ?? false);
+        $this->passkeyCount = is_int($data['passkeyCount'] ?? null) ? $data['passkeyCount'] : 0;
         $this->effectivePermissions = EffectivePermissions::resolve([], [], false);
     }
 }

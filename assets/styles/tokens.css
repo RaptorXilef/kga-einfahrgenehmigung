@@ -11,6 +11,7 @@
     --surface-elevated: #ffffff;
     --surface-subtle: #f8fafc;
     --surface-sidebar: #ffffff;
+    --surface-qr: #ffffff;
     --border-subtle: #cbd5e1;
     /* WCAG 1.4.11 non-text contrast >= 3:1 against light surfaces */
     --border-strong: #74859b;

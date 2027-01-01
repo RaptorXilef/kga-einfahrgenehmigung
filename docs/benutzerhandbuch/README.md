@@ -4,8 +4,9 @@ Dieses Verzeichnis enthaelt die lebende Benutzerdokumentation fuer Paechter, Vor
 
 ## Verfuegbare Kapitel
 
-- [01 - Erste Schritte und Anmeldung](./01-erste-schritte-und-login.md) - Login (inkl. transparenter Passwort-Aktualisierung), Seitenleiste, Hell-/Dunkel-/Auto-Umschalter, `/dashboard` und `/profile`
-- [02 - Benutzer, Rollen und Berechtigungen](./02-benutzer-rollen-und-berechtigungen.md) - Benutzerverwaltung (`/users`), Rollenverwaltung (`/roles`), Direktrechte, Systemrollen, `(i)`-Hilfen und Anti-Lockout-Regeln
+- [01 - Erste Schritte und Anmeldung](./01-erste-schritte-und-login.md) - Login (inkl. transparenter Passwort-Aktualisierung und 2FA-Schritt `/login/2fa`), Inaktivitaets-Dialog, Seitenleiste, Hell-/Dunkel-/Auto-Umschalter, `/dashboard` und `/profile`
+- [02 - Benutzer, Rollen und Berechtigungen](./02-benutzer-rollen-und-berechtigungen.md) - Benutzerverwaltung (`/users`), Rollenverwaltung (`/roles`), Step-Up-Pflicht fuer sensible Aktionen, Direktrechte, Systemrollen, `(i)`-Hilfen und Anti-Lockout-Regeln
+- [03 - Kontosicherheit, Zwei-Faktor-Anmeldung (2FA) und Sitzungen](./03-kontosicherheit-mfa-und-sitzungen.md) - Authenticator-App (`/account/security`), Notfall-Codes, Pflicht- vs. freiwillige 2FA, Ersteinrichtung ohne Aussperrung, Passwort-Bestaetigung (`/account/step-up`) und Multi-Tab-Abmeldung
 - [Rollen- und Berechtigungsmatrix (Referenz)](../rollen-und-berechtigungsgruppen.md) - Vollstaendiges Verzeichnis aller 49 Berechtigungsschluessel und Standardrollen
 
 ## Geplante Kapitel (folgende Phasen)

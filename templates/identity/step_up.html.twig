@@ -1,0 +1,65 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Identitaet bestaetigen - KGA Einfahrgenehmigung{% endblock %}
+
+{% block body %}
+  <section class="auth-shell" aria-labelledby="step-up-heading">
+    <div class="card auth-card">
+      <header class="auth-header">
+        <div class="auth-logo-wrap">
+          <img
+            src="/assets/img/logo/kga.webp"
+            alt="Logo KGA Einfahrgenehmigung"
+            class="auth-logo"
+            width="64"
+            height="64"
+          >
+        </div>
+        <h1 id="step-up-heading" class="auth-title">Identitaet bestaetigen</h1>
+        <p class="auth-subtitle">
+          Fuer sensible Verwaltungs- oder Sicherheitseinstellungen geben Sie bitte noch einmal Ihr aktuelles Passwort ein.
+        </p>
+      </header>
+
+      {{ include('_partials/_flashes.html.twig', {flashes: app.flashes}, with_context: false) }}
+
+      {% if error_message is defined and error_message is not null %}
+        <div class="flash-banner flash-danger auth-alert" role="alert">
+          <p class="flash-text">{{ error_message }}</p>
+        </div>
+      {% endif %}
+
+      <form action="{{ path('app_account_step_up') }}" method="post" class="auth-form" novalidate>
+        <input type="hidden" name="_token" value="{{ csrf_token('account_step_up') }}">
+        <input type="hidden" name="return_to" value="{{ return_to }}">
+
+        <div class="form-field">
+          <label for="step-up-password" class="form-label">Aktuelles Passwort</label>
+          <div class="password-field">
+            <input
+              id="step-up-password"
+              name="password"
+              type="password"
+              class="form-input password-input"
+              autocomplete="current-password"
+              required
+            >
+            <button
+              type="button"
+              class="btn btn-secondary password-toggle-btn"
+              data-password-toggle="step-up-password"
+              aria-pressed="false"
+            >
+              Anzeigen
+            </button>
+          </div>
+        </div>
+
+        <div class="auth-actions">
+          <button type="submit" class="btn btn-primary auth-submit">Identitaet bestaetigen</button>
+          <a href="{{ return_to }}" class="btn btn-secondary auth-submit">Abbrechen</a>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

@@ -33,6 +33,36 @@ Jede Migration unter `migrations/` muss idempotent (`tablesExist(...)`) sein und
 - **Fremdschluessel:** `CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles (id) ON DELETE RESTRICT` (verhindert das Loeschen noch zugewiesener Rollen auch auf Datenbankebene).
 - **Typen-Paritaet:** MariaDB nutzt `JSON` und `TINYINT(1)`, SQLite nutzt `CLOB` und `BOOLEAN`.
 
+### `Version20270101000100` (Phase 1B-1: MFA-Spalten an `users`)
+
+- Erweitert die Tabelle `users` idempotent (prueft `tablesExist(['users'])` und `listTableColumns('users')`) um vier nullable Spalten fuer TOTP-2FA und Notfall-Codes:
+  - `totp_secret_encrypted`: MariaDB `LONGTEXT DEFAULT NULL` / SQLite `CLOB DEFAULT NULL` (AES-256-GCM-Chiffrat im `v1:`-Format)
+  - `totp_enabled_at`: MariaDB & SQLite `DATETIME DEFAULT NULL` (UTC)
+  - `totp_last_used_slice`: MariaDB `INT DEFAULT NULL` / SQLite `INTEGER DEFAULT NULL` (Replay-Schutz)
+  - `recovery_codes_json`: MariaDB `JSON DEFAULT NULL` / SQLite `CLOB DEFAULT NULL` (Liste bcrypt-gehashter Einmal-Codes)
+- **Keine SQL-`DEFAULT`-Werte auf `TEXT`/`JSON`-Spalten** (nur `DEFAULT NULL`), vollstaendig kompatibel mit MariaDB 10.4+/MySQL und SQLite.
+
+## Umgebungsvariablen (Phase 1B-1)
+
+Konfiguriert in `.env` (leere/neutrale Vorgaben), `.env.test` (Test-Platzhalter) und `config/services.yaml`:
+
+| Variable                           | Standard (`.env`) | Zweck                                                                                                                                                      |
+| ---------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENCRYPTION_KEY`               | _(leer)_          | 32-Byte-Schluessel fuer `Aes256GcmSecretEncryptor` (`base64:<32-Byte-Base64>` oder `64` Hex-Zeichen). Ohne gueltigen Wert fail-closed (`CryptoException`). |
+| `APP_SESSION_IDLE_TIMEOUT`         | `1800`            | Maximale Inaktivitaetsdauer in Sekunden (30 Minuten) bis zum automatischen Sliding-Logout.                                                                 |
+| `APP_SESSION_IDLE_WARNING_SECONDS` | `120`             | Vorwarnzeit in Sekunden (2 Minuten) vor Ablauf fuer den `<dialog id="session-idle-dialog">`.                                                               |
+| `APP_STEP_UP_TTL_SECONDS`          | `600`             | Gueltigkeitsdauer einer Passwort-Step-Up-Bestaetigung in Sekunden (10 Minuten).                                                                            |
+| `APP_WEBAUTHN_RP_ID`               | _(leer)_          | Vorbereiteter Platzhalter fuer Phase 1B-2 (WebAuthn Passkeys).                                                                                             |
+| `APP_WEBAUTHN_ALLOWED_ORIGINS`     | _(leer)_          | Vorbereiteter Platzhalter fuer Phase 1B-2 (WebAuthn Passkeys).                                                                                             |
+
+**Produktiv-Hinweis (`.env.prod.local`):** Fuer jede Instanz einen kryptografisch zufaelligen 32-Byte-Schluessel erzeugen und **ausschliesslich** in `.env.prod.local` ablegen (niemals in `.env`, `.env.dev`, `.env.test` oder Git; bestehende `.env.prod.local` auf dem Server niemals ueberschreiben), z. B.:
+
+```text
+php -r "echo 'base64:' . base64_encode(random_bytes(32)) . PHP_EOL;"
+```
+
+Alternativ erzeugt `php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"` einen 64-stelligen Hex-Schluessel.
+
 ## CLI-Kommando: `app:identity:bootstrap-superadmin`
 
 Legt die 4 Systemrollen (`role_admin`, `role_finance`, `role_support`, `role_inspector`) idempotent an und erstellt oder aktualisiert den initialen Superadmin:
@@ -80,15 +110,17 @@ Unter Windows kann der gemeinsam genutzte CLI-OPcache (`opcache.enable_cli=1`) d
 
 - **ParaTest-Worker-Isolation (`TEST_TOKEN`):** `App\Kernel::getCacheDir()` trennt Cache-Ordner (`var/cache/test_w<token>`), SQLite-Datei (`%kernel.cache_dir%/data_test.db`), Cache-Prefix und Monolog-Logs strikt pro Worker.
 - **SQLite-Template-DB-Copy:** `tests/Functional/DatabaseWebTestCase.php` erzeugt pro Worker einmalig eine Schema-Hash-gebundene SQLite-Vorlage (`<dbPath>.<sha256-16>.template.db`) und setzt Datenbanken zwischen Tests per `copy()` zurueck. Fuer MariaDB (`composer test-mariadb`) und `:memory:` greift `TestDatabaseCleaner::dropAllTables()`.
-- **E2E-Bootstrap (`scripts/e2e-bootstrap.php`):** Legt neben dem Superadmin (`admin` via `app:identity:bootstrap-superadmin`) deterministisch einen Standard-Testbenutzer `inspector` (`role_inspector`) in der isolierten E2E-SQLite-Datenbank an.
-- **Guard- & Phase-1A-Suites:**
-  - `SecurityHardeningTest` (Header inkl. `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, Twig-CSP-Scan, 0 `<dialog>` in Tabellen)
+- **E2E-Bootstrap (`scripts/e2e-bootstrap.php`):** Legt neben dem Superadmin (`admin` via `app:identity:bootstrap-superadmin`, mit real AES-256-GCM-verschluesseltem deterministischem TOTP-Secret und 4 Notfall-Codes) sowie dem Standard-Testbenutzer `inspector` (`role_inspector`, ohne MFA) drei dedizierte Superadmin-Konten (`admin_light`, `admin_dark`, `admin_mobile`) mit eigenen TOTP-Secrets in der isolierten E2E-SQLite-Datenbank an. So werden 30-Sekunden-TOTP-Replay-Kollisionen zwischen parallelen/aufeinanderfolgenden Playwright-Specs ausgeschlossen. `APP_ENCRYPTION_KEY` wird aus Umgebung oder `.env.test` geladen.
+- **Guard-, Phase-1A- & Phase-1B-1-Suites:**
+  - `SecurityHardeningTest` (Header inkl. `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, `/login/2fa`, `/account/security`, `/account/step-up`, HTTP `401` JSON + `no-store` fuer anonyme `POST /api/session/keepalive`, Twig-CSP-Scan, 0 `<dialog>` in Tabellen)
   - `MigrationsSchemaSyncTest`
   - `NPlusOneQueryGuardTest` (auch in `scripts/test-mariadb.php`)
   - `tests/Functional/Identity/Phase1AWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php`)
-  - `tests/Unit/Identity/Domain/*` (`AccessPolicyTest`, `EffectivePermissionsTest`, `PermissionCatalogTest`, `RoleIdTest`, `UsernameTest`)
-  - `tests/Frontend/app-shell.test.ts`
-  - `accessibility-axe.spec.ts` (Light & Dark WCAG 2.1 AA) und `mobile-overflow.spec.ts` (`360px`).
+  - `tests/Functional/Identity/Phase1B1SecurityWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php`)
+  - `tests/Unit/Identity/Domain/*` (`AccessPolicyTest`, `Base32CodecTest`, `EffectivePermissionsTest`, `MfaPolicyTest`, `PermissionCatalogTest`, `RecoveryCodeServiceTest`, `RoleIdTest`, `SafeRedirectPathTest`, `TotpGeneratorTest`, `UsernameTest`)
+  - `tests/Unit/SharedKernel/Infrastructure/Crypto/Aes256GcmSecretEncryptorTest.php`
+  - `tests/Frontend/app-shell.test.ts` und `tests/Frontend/session-idle.test.ts`
+  - `accessibility-axe.spec.ts` (Light & Dark WCAG 2.1 AA), `mobile-overflow.spec.ts` (`360px`) und `security-mfa-and-idle.spec.ts` (realer TOTP-Login, `/account/security`, Idle-Warndialog + `POST /api/session/keepalive`, `BroadcastChannel`-Multi-Tab-Logout).
 
 ## Hosting & Deployment (Shared Webhosting / VServer)
 

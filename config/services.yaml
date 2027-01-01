@@ -1,6 +1,13 @@
 parameters:
     app.timezone: '%env(string:APP_TIMEZONE)%'
     app.embed_frame_ancestors: '%env(string:APP_EMBED_FRAME_ANCESTORS)%'
+    app.encryption_key: '%env(string:APP_ENCRYPTION_KEY)%'
+    app.session_idle_timeout: '%env(int:APP_SESSION_IDLE_TIMEOUT)%'
+    app.session_idle_warning_seconds: '%env(int:APP_SESSION_IDLE_WARNING_SECONDS)%'
+    app.step_up_ttl_seconds: '%env(int:APP_STEP_UP_TTL_SECONDS)%'
+    app.recovery_code_bcrypt_cost: 10
+    app.webauthn_rp_id: '%env(string:APP_WEBAUTHN_RP_ID)%'
+    app.webauthn_allowed_origins: '%env(string:APP_WEBAUTHN_ALLOWED_ORIGINS)%'
     app.avatar_storage_dir: '%kernel.project_dir%/var/uploads/avatars'
 
 services:
@@ -19,8 +26,12 @@ services:
             - '../src/Finance/Domain/'
 
     App\SharedKernel\Domain\ClockInterface: '@App\SharedKernel\Infrastructure\Time\SystemClock'
+    App\Contracts\Crypto\SecretEncryptorInterface: '@App\SharedKernel\Infrastructure\Crypto\Aes256GcmSecretEncryptor'
 
 when@test:
+    parameters:
+        app.recovery_code_bcrypt_cost: 4
+
     services:
         App\Tests\Support\MutableClock:
             public: true

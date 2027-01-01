@@ -87,19 +87,10 @@ final class Phase1AWorkflowTest extends DatabaseWebTestCase
         );
         $this->entityManager->persist($user);
         $this->entityManager->flush();
+        $totpSecret = $this->enableTotpForUser($user);
 
-        // Real form login with plain username (case-insensitive) and CSRF token.
-        $crawler = $this->client->request('GET', '/login');
-        self::assertSame(200, $this->client->getResponse()->getStatusCode());
-        $csrfToken = (string) $crawler->filter('input[name="_csrf_token"]')->attr('value');
-
-        $this->client->request('POST', '/login', [
-            '_username' => 'admin',
-            '_password' => 'LegacyPass1234!',
-            '_csrf_token' => $csrfToken,
-        ]);
-        self::assertTrue($this->client->getResponse()->isRedirect());
-        $this->client->followRedirect();
+        // Real form login with plain username (case-insensitive) + real TOTP 2FA.
+        $this->loginUserWithMfa('admin', 'LegacyPass1234!', $totpSecret);
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
         self::assertStringContainsString('Willkommen, Admin', (string) $this->client->getResponse()->getContent());
 
@@ -258,8 +249,10 @@ final class Phase1AWorkflowTest extends DatabaseWebTestCase
             true,
             true,
         );
+        $rootTotpSecret = $this->enableTotpForUser($superadmin);
 
-        $this->loginViaForm('RootAdmin', 'RootSecret1234!');
+        $this->loginUserWithMfa('RootAdmin', 'RootSecret1234!', $rootTotpSecret);
+        $this->verifyStepUp('RootSecret1234!', '/users');
 
         // 1. Create custom role via /roles/save.
         $rolesCrawler = $this->client->request('GET', '/roles');
@@ -336,7 +329,8 @@ final class Phase1AWorkflowTest extends DatabaseWebTestCase
         $this->client->request('GET', '/roles');
         self::assertSame(403, $this->client->getResponse()->getStatusCode());
 
-        // SubManager attempts to escalate by granting is_superadmin and role_admin -> must be blocked!
+        // SubManager attempts to escalate by granting is_superadmin and role_admin -> must be blocked even with Step-Up!
+        $this->verifyStepUp('SubManagerPass123!', '/users');
         $subUsersCrawler = $this->client->request('GET', '/users');
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
         $subSaveToken = (string) $subUsersCrawler->filter('#user-form-dialog input[name="_token"]')->attr('value');

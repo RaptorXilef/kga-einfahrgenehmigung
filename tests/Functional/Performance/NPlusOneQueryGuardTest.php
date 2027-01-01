@@ -11,6 +11,7 @@ use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\Identity\Infrastructure\Security\SecurityUser;
 use App\Tests\Functional\DatabaseWebTestCase;
 use App\Tests\Support\Doctrine\SqlQueryCounter;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Uid\Uuid;
 
 final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
@@ -68,13 +69,14 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
             $roles[$role->getId()] = $role;
         }
 
-        $admin = $this->makeUser('nplus-admin', $roles[PermissionCatalog::ROLE_ADMIN_ID], true);
+        $admin = $this->makeUser('nplus-admin', $roles[PermissionCatalog::ROLE_ADMIN_ID], true, 'NPlusAdminPass123!');
         $user2 = $this->makeUser('nplus-user-2', $roles[PermissionCatalog::ROLE_INSPECTOR_ID], false);
         $this->entityManager->persist($admin);
         $this->entityManager->persist($user2);
         $this->entityManager->flush();
 
-        $this->client->loginUser(SecurityUser::fromEntity($admin));
+        $adminTotpSecret = $this->enableTotpForUser($admin);
+        $this->loginUserWithMfa('nplus-admin', 'NPlusAdminPass123!', $adminTotpSecret);
         $this->client->disableReboot();
 
         /** @var SqlQueryCounter $counter */
@@ -146,9 +148,13 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         );
     }
 
-    private function makeUser(string $username, RoleEntity $role, bool $isSuperadmin): UserEntity
-    {
-        return new UserEntity(
+    private function makeUser(
+        string $username,
+        RoleEntity $role,
+        bool $isSuperadmin,
+        ?string $plainPassword = null,
+    ): UserEntity {
+        $user = new UserEntity(
             id: Uuid::v4()->toRfc4122(),
             username: $username,
             usernameNormalized: Username::normalize($username),
@@ -161,5 +167,14 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
             mustChangePassword: false,
             now: $this->clock->now(),
         );
+
+        if ($plainPassword !== null) {
+            /** @var UserPasswordHasherInterface $hasher */
+            $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
+            $hashed = $hasher->hashPassword(SecurityUser::fromEntity($user), $plainPassword);
+            $user->changePasswordHash($hashed, false, $this->clock->now());
+        }
+
+        return $user;
     }
 }

@@ -21,6 +21,12 @@
 
       {{ include('_partials/_flashes.html.twig', {flashes: app.flashes}, with_context: false) }}
 
+      {% if timeout_notice is defined and timeout_notice is not null %}
+        <div class="flash-banner flash-info auth-alert" role="status">
+          <p class="flash-text">{{ timeout_notice }}</p>
+        </div>
+      {% endif %}
+
       {% if error_message is defined and error_message is not null %}
         <div class="flash-banner flash-danger auth-alert" role="alert">
           <p class="flash-text">{{ error_message }}</p>

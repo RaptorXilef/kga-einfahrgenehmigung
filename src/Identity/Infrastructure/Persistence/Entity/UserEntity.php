@@ -56,6 +56,19 @@ class UserEntity
     #[ORM\Column(name: 'last_seen_changelog', type: Types::STRING, length: 32, nullable: true)]
     private ?string $lastSeenChangelog = null;
 
+    #[ORM\Column(name: 'totp_secret_encrypted', type: Types::TEXT, nullable: true)]
+    private ?string $totpSecretEncrypted = null;
+
+    #[ORM\Column(name: 'totp_enabled_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $totpEnabledAt = null;
+
+    #[ORM\Column(name: 'totp_last_used_slice', type: Types::INTEGER, nullable: true)]
+    private ?int $totpLastUsedSlice = null;
+
+    /** @var list<string>|null */
+    #[ORM\Column(name: 'recovery_codes_json', type: Types::JSON, nullable: true)]
+    private ?array $recoveryCodesJson = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -147,6 +160,39 @@ class UserEntity
         return $this->avatarPath;
     }
 
+    public function getTotpSecretEncrypted(): ?string
+    {
+        return $this->totpSecretEncrypted;
+    }
+
+    public function getTotpEnabledAt(): ?\DateTimeImmutable
+    {
+        return $this->totpEnabledAt;
+    }
+
+    public function getTotpLastUsedSlice(): ?int
+    {
+        return $this->totpLastUsedSlice;
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    public function getRecoveryCodesJson(): ?array
+    {
+        return $this->recoveryCodesJson;
+    }
+
+    public function hasTotpEnabled(): bool
+    {
+        return $this->totpSecretEncrypted !== null && $this->totpSecretEncrypted !== '' && $this->totpEnabledAt !== null;
+    }
+
+    public function getRemainingRecoveryCodeCount(): int
+    {
+        return $this->recoveryCodesJson !== null ? count($this->recoveryCodesJson) : 0;
+    }
+
     public function resolveEffectivePermissions(): EffectivePermissions
     {
         return EffectivePermissions::resolve(
@@ -201,6 +247,47 @@ class UserEntity
     public function setAvatarPath(?string $avatarPath, \DateTimeImmutable $now): void
     {
         $this->avatarPath = $avatarPath;
+        $this->updatedAt = $now->setTimezone(new \DateTimeZone('UTC'));
+    }
+
+    /**
+     * @param list<string> $hashedRecoveryCodes
+     */
+    public function enableTotp(
+        string $encryptedSecret,
+        ?int $initialSlice,
+        array $hashedRecoveryCodes,
+        \DateTimeImmutable $now,
+    ): void {
+        $utcNow = $now->setTimezone(new \DateTimeZone('UTC'));
+        $this->totpSecretEncrypted = $encryptedSecret;
+        $this->totpEnabledAt = $utcNow;
+        $this->totpLastUsedSlice = $initialSlice;
+        $this->recoveryCodesJson = $hashedRecoveryCodes;
+        $this->updatedAt = $utcNow;
+    }
+
+    public function disableTotp(\DateTimeImmutable $now): void
+    {
+        $this->totpSecretEncrypted = null;
+        $this->totpEnabledAt = null;
+        $this->totpLastUsedSlice = null;
+        $this->recoveryCodesJson = null;
+        $this->updatedAt = $now->setTimezone(new \DateTimeZone('UTC'));
+    }
+
+    public function markTotpSliceUsed(int $slice, \DateTimeImmutable $now): void
+    {
+        $this->totpLastUsedSlice = $slice;
+        $this->updatedAt = $now->setTimezone(new \DateTimeZone('UTC'));
+    }
+
+    /**
+     * @param list<string> $hashedRecoveryCodes
+     */
+    public function replaceRecoveryCodes(array $hashedRecoveryCodes, \DateTimeImmutable $now): void
+    {
+        $this->recoveryCodesJson = $hashedRecoveryCodes;
         $this->updatedAt = $now->setTimezone(new \DateTimeZone('UTC'));
     }
 }

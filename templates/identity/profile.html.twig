@@ -22,6 +22,17 @@
       <p class="flash-text">
         Fuer Ihr Konto ist ein Passwortwechsel erforderlich. Bitte legen Sie unten ein neues Passwort mit mindestens
         {{ min_password_length }} Zeichen fest.
+        {% if mfa_requires_setup is defined and mfa_requires_setup %}
+          Anschliessend richten Sie bitte unter <a href="{{ path('app_account_security') }}">Sicherheit &amp; 2FA</a>
+          die Zwei-Faktor-Anmeldung ein.
+        {% endif %}
+      </p>
+    </div>
+  {% elseif mfa_requires_setup is defined and mfa_requires_setup %}
+    <div class="flash-banner flash-warning section-gap" role="alert">
+      <p class="flash-text">
+        Fuer Ihre Rolle ist eine Zwei-Faktor-Anmeldung erforderlich.
+        <a href="{{ path('app_account_security') }}">Jetzt unter Sicherheit &amp; 2FA einrichten</a>.
       </p>
     </div>
   {% endif %}
@@ -221,6 +232,22 @@
         >
           System
         </button>
+      </div>
+    </section>
+
+    <section class="card panel-card" aria-labelledby="profile-security-heading">
+      <h2 id="profile-security-heading" class="card-title">Sicherheit &amp; 2FA</h2>
+      <p class="card-text">
+        {% if totp_enabled is defined and totp_enabled %}
+          Ihre Zwei-Faktor-Anmeldung per Authenticator-App ist aktiv.
+        {% elseif mfa_mandatory is defined and mfa_mandatory %}
+          Fuer Ihre Rolle ist die Einrichtung einer Authenticator-App verpflichtend.
+        {% else %}
+          Optional koennen Sie Ihr Konto zusaetzlich mit einer Authenticator-App schuetzen.
+        {% endif %}
+      </p>
+      <div class="form-actions">
+        <a href="{{ path('app_account_security') }}" class="btn btn-secondary">Sicherheit &amp; 2FA verwalten</a>
       </div>
     </section>
   </div>

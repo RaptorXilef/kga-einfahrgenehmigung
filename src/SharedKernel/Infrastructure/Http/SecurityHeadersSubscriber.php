@@ -106,6 +106,7 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
             '/reset-password',
             '/admin',
             '/account',
+            '/api',
             '/dashboard',
             '/profile',
             '/users',

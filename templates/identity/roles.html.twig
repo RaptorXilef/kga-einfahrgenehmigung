@@ -30,6 +30,20 @@
     </button>
   </header>
 
+  {% if step_up_active is defined and not step_up_active %}
+    <div class="flash-banner flash-info step-up-banner section-gap" role="status">
+      <p class="flash-text">
+        Fuer Aenderungen an bestehenden Rollen oder das Loeschen von Rollen ist eine kurze Passwort-Bestaetigung erforderlich.
+      </p>
+      <a
+        href="{{ path('app_account_step_up', {return_to: path('app_roles_index')}) }}"
+        class="btn btn-secondary btn-sm"
+      >
+        Identitaet bestaetigen
+      </a>
+    </div>
+  {% endif %}
+
   <section class="card table-card" aria-labelledby="roles-table-heading">
     <h2 id="roles-table-heading" class="sr-only">Liste der Rollen</h2>
 

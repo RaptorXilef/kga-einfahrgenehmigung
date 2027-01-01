@@ -14,6 +14,7 @@ use App\Identity\Infrastructure\Persistence\Repository\RoleRepository;
 use App\Identity\Infrastructure\Persistence\Repository\UserRepository;
 use App\Identity\Infrastructure\Security\SecurityUser;
 use App\Identity\Infrastructure\Security\SessionIntegritySubscriber;
+use App\Identity\Infrastructure\Security\StepUpService;
 use App\SharedKernel\Domain\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -34,6 +35,7 @@ final class UserController extends AbstractController
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly AvatarStorageService $avatarStorage,
         private readonly SessionIntegritySubscriber $sessionIntegrity,
+        private readonly StepUpService $stepUpService,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -111,6 +113,7 @@ final class UserController extends AbstractController
             ],
             'actor_is_superadmin' => $actorPerms->isSuperadmin(),
             'min_password_length' => AccessPolicy::MIN_PASSWORD_LENGTH,
+            'step_up_active' => $this->stepUpService->isVerified($request),
         ]);
     }
 
@@ -143,6 +146,13 @@ final class UserController extends AbstractController
             $this->addFlash('danger', 'Bitte waehlen Sie eine gueltige Rolle aus.');
 
             return $this->redirectToRoute('app_users_index');
+        }
+
+        if ($this->requiresStepUpForSave($existingUser, $roleId, $rawDirectPermissions, $isSuperadmin, $isActive)) {
+            $stepUpRedirect = $this->stepUpService->requireOrRedirect($request, $this->generateUrl('app_users_index'));
+            if ($stepUpRedirect !== null) {
+                return $stepUpRedirect;
+            }
         }
 
         try {
@@ -234,6 +244,11 @@ final class UserController extends AbstractController
     {
         $actor = $this->requireSecurityUser();
         $this->assertValidCsrf('user_password_'.$id, $request->request->getString('_token'));
+
+        $stepUpRedirect = $this->stepUpService->requireOrRedirect($request, $this->generateUrl('app_users_index'));
+        if ($stepUpRedirect !== null) {
+            return $stepUpRedirect;
+        }
 
         $target = $this->userRepository->findByIdWithRole($id);
         if ($target === null) {
@@ -329,6 +344,11 @@ final class UserController extends AbstractController
         $actor = $this->requireSecurityUser();
         $this->assertValidCsrf('user_delete_'.$id, $request->request->getString('_token'));
 
+        $stepUpRedirect = $this->stepUpService->requireOrRedirect($request, $this->generateUrl('app_users_index'));
+        if ($stepUpRedirect !== null) {
+            return $stepUpRedirect;
+        }
+
         $target = $this->userRepository->findByIdWithRole($id);
         if ($target === null) {
             $this->addFlash('danger', 'Das ausgewaehlte Benutzerkonto wurde nicht gefunden.');
@@ -365,6 +385,36 @@ final class UserController extends AbstractController
         }
 
         return $this->redirectToRoute('app_users_index');
+    }
+
+    /**
+     * @param list<string> $rawDirectPermissions
+     */
+    private function requiresStepUpForSave(
+        ?UserEntity $existingUser,
+        string $roleId,
+        array $rawDirectPermissions,
+        bool $isSuperadmin,
+        bool $isActive,
+    ): bool {
+        if ($existingUser === null) {
+            return $isSuperadmin || $roleId === PermissionCatalog::ROLE_ADMIN_ID;
+        }
+
+        if (
+            $existingUser->getRole()->getId() !== $roleId
+            || $existingUser->isSuperadmin() !== $isSuperadmin
+            || $existingUser->isActive() !== $isActive
+        ) {
+            return true;
+        }
+
+        $existingDirect = $existingUser->getDirectPermissions();
+        $newDirect = PermissionCatalog::filterValid($rawDirectPermissions, allowWildcard: false);
+        sort($existingDirect);
+        sort($newDirect);
+
+        return $existingDirect !== $newDirect;
     }
 
     /**

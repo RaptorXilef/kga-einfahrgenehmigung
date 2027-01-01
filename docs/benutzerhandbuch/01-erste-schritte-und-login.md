@@ -22,7 +22,24 @@ Bestehende Passwoerter aus dem Vorgaengersystem bleiben weiterhin gueltig. Sie m
 
 ### Erzwungener Passwortwechsel
 
-Wenn eine verantwortliche Person fuer Ihr Konto einen Passwortwechsel vorgemerkt hat, werden Sie nach der Anmeldung automatisch zu **Mein Profil** (`/profile`) geleitet. Erst nach dem Setzen eines neuen Passworts (mindestens **12 Zeichen**) sind Dashboard und weitere Verwaltungsbereiche wieder erreichbar.
+Wenn eine verantwortliche Person fuer Ihr Konto einen Passwortwechsel vorgemerkt hat, werden Sie nach der Anmeldung automatisch zu **Mein Profil** (`/profile`) geleitet. Erst nach dem Setzen eines neuen Passworts (mindestens **12 Zeichen**) sind Dashboard und weitere Verwaltungsbereiche wieder erreichbar. Ist fuer Ihre Rolle zusaetzlich die Zwei-Faktor-Anmeldung verpflichtend, werden Sie **nach** dem Passwortwechsel ohne Aussperrung direkt zu **Sicherheit & 2FA** (`/account/security`) weitergefuehrt.
+
+### Zwei-Schritt-Anmeldung (2FA) unter `/login/2fa`
+
+Ist fuer Ihr Konto eine Authenticator-App aktiviert, folgt nach der Eingabe von Benutzername/E-Mail und Passwort ein zweiter Schritt auf `/login/2fa`:
+
+1. Geben Sie den aktuellen **6-stelligen Code** aus Ihrer Authenticator-App in das Feld `6-stelliger Bestaetigungscode` ein und klicken Sie auf **Anmeldung bestaetigen**.
+2. Falls Sie gerade keinen Zugriff auf Ihr Smartphone oder Ihre App haben, klappen Sie **Notfall-Code verwenden** auf, geben einen Ihrer einmaligen Notfall-Codes (z. B. `ABCD-EFGH-JKLM`) ein und klicken auf **Mit Notfall-Code anmelden**.
+3. Nach der Verwendung eines Notfall-Codes erhalten Sie einen Hinweis, wie viele unbenutzte Codes noch verbleiben. Erzeugen Sie rechtzeitig neue Codes unter **Sicherheit & 2FA** (`/account/security`).
+4. Nach **5 fehlgeschlagenen Versuchen innerhalb von 5 Minuten** wird die Pruefung voruebergehend gesperrt. Ueber **Abbrechen und abmelden** koennen Sie den Vorgang jederzeit sauber beenden.
+
+Eine ausfuehrliche Anleitung zur Einrichtung, zu Pflicht- vs. freiwilliger 2FA, Notfall-Codes und zur Passwort-Bestaetigung (Step-Up) finden Sie im Kapitel [03 - Kontosicherheit, Zwei-Faktor-Anmeldung (2FA) und Sitzungen](./03-kontosicherheit-mfa-und-sitzungen.md).
+
+### Automatische Abmeldung bei Inaktivitaet (Multi-Tab)
+
+- Bleiben Sie laengere Zeit inaktiv (standardmaessig **30 Minuten**), oeffnet sich rechtzeitig vorher (standardmaessig **2 Minuten** vor Ablauf) ein Warndialog mit Countdown.
+- Ueber **Sitzung verlaengern** bleibt Ihre Sitzung aktiv und alle weiteren offenen Browser-Tabs werden automatisch synchronisiert.
+- Ueber **Jetzt abmelden** oder nach Ablauf der Zeit erfolgt eine automatische Abmeldung aller offenen Tabs derselben Sitzung. Bei Zeitablauf zeigt die Anmeldeseite unter `/login?reason=timeout` einen entsprechenden Hinweis an.
 
 ## Die neue Oberflaeche (Seitenleiste & Kopfbereich)
 
@@ -30,7 +47,7 @@ Der interne Verwaltungsbereich nutzt eine uebersichtliche Navigation mit **einkl
 
 ### Desktop-Ansicht (Seitenleiste ein- und ausklappen)
 
-- Links sehen Sie die Hauptnavigation mit den fuer Ihr Konto freigegebenen Bereichen (**Startseite**, **Benutzer**, **Rollen & Rechte**, **Mein Profil**).
+- Links sehen Sie die Hauptnavigation mit den fuer Ihr Konto freigegebenen Bereichen (**Startseite**, **Benutzer**, **Rollen & Rechte**, **Sicherheit & 2FA**, **Mein Profil**).
 - Bereiche, fuer die Sie keine Berechtigung besitzen, werden automatisch ausgeblendet. So erscheinen keine Schaltflaechen oder Links, die zu einer Zugriffsverweigerung fuehren.
 - Ueber die Schaltflaeche zum **Ein- oder Ausklappen der Seitenleiste** oben links im Kopfbereich koennen Sie die Seitenleiste auf eine schmale Symbolleiste reduzieren, um mehr Platz fuer Tabellen zu schaffen. Ihre Auswahl wird im Browser gespeichert und bleibt bei spaeteren Seitenaufrufen erhalten.
 
@@ -95,3 +112,7 @@ Am Ende der Profilseite sehen Sie eine schreibgeschuetzte, nach Bereichen gruppi
 ### Schutz vor ungespeicherten Aenderungen
 
 Wenn Sie in den Formularen unter **Mein Profil** Werte veraendert haben und die Seite verlassen oder neu laden, ohne zu speichern, warnt Sie der Browser vor dem Verlust ungespeicherter Eingaben.
+
+### Weiter zu Kontosicherheit & 2FA
+
+Ueber die Karte **Sicherheit & 2FA** auf Ihrer Profilseite oder den gleichnamigen Eintrag in der Seitenleiste gelangen Sie zu `/account/security`. Dort richten Sie Ihre Authenticator-App ein, verwalten Notfall-Codes und pruefen den Status der Zwei-Faktor-Anmeldung. Details siehe [03 - Kontosicherheit, Zwei-Faktor-Anmeldung (2FA) und Sitzungen](./03-kontosicherheit-mfa-und-sitzungen.md).

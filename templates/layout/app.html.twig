@@ -117,6 +117,20 @@
 
       <div class="sidebar-footer">
         <a
+          href="{{ path('app_account_security') }}"
+          class="nav-link{{ current_route starts with 'app_account_' ? ' is-active' : '' }}"
+          {% if current_route starts with 'app_account_' %}aria-current="page"{% endif %}
+          title="Sicherheit und 2FA"
+        >
+          <span class="nav-link-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="5" y="11" width="14" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+          </span>
+          <span class="nav-link-label">Sicherheit &amp; 2FA</span>
+        </a>
+        <a
           href="{{ path('app_profile') }}"
           class="nav-link{{ current_route starts with 'app_profile' ? ' is-active' : '' }}"
           {% if current_route starts with 'app_profile' %}aria-current="page"{% endif %}
@@ -226,4 +240,39 @@
       </main>
     </div>
   </div>
+
+  {% if app.user is not null %}
+    {% set idle_meta = kga_idle_session_meta() %}
+    <dialog
+      id="session-idle-dialog"
+      class="app-dialog"
+      aria-labelledby="session-idle-dialog-title"
+      data-idle-server-now-ms="{{ idle_meta.serverNowMs }}"
+      data-idle-expires-at-ms="{{ idle_meta.expiresAtMs }}"
+      data-idle-warn-seconds="{{ idle_meta.warningSeconds }}"
+      data-keepalive-url="{{ path('app_api_session_keepalive') }}"
+      data-keepalive-csrf="{{ csrf_token('session_keepalive') }}"
+      data-timeout-url="{{ path('app_login', {reason: 'timeout'}) }}"
+      data-logout-redirect-url="{{ path('app_login') }}"
+    >
+      <div class="stack-form">
+        <div class="dialog-header">
+          <h2 id="session-idle-dialog-title" class="dialog-title">Ihre Sitzung laeuft bald ab</h2>
+        </div>
+
+        <p class="card-text">
+          Aus Sicherheitsgruenden werden Sie bei Inaktivitaet automatisch abgemeldet.
+          Verbleibende Zeit: <strong class="tabular-nums" data-session-idle-countdown></strong>.
+        </p>
+
+        <div class="dialog-actions">
+          <form method="post" action="{{ path('app_logout') }}" data-session-logout-form>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+            <button type="submit" class="btn btn-secondary">Jetzt abmelden</button>
+          </form>
+          <button type="button" class="btn btn-primary" data-session-keepalive-btn>Sitzung verlaengern</button>
+        </div>
+      </div>
+    </dialog>
+  {% endif %}
 {% endblock %}

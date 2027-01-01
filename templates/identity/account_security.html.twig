@@ -1,0 +1,316 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Sicherheit und 2FA - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}Sicherheit &amp; 2FA{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Sicherheit &amp; Zwei-Faktor-Anmeldung</h1>
+      <p class="page-subtitle">Zusaetzlichen Anmeldeschutz, Notfall-Codes und Ihr Passwort verwalten.</p>
+    </div>
+  </header>
+
+  {% if security_user.mustChangePassword %}
+    <div class="flash-banner flash-warning section-gap" role="alert">
+      <p class="flash-text">
+        Bitte aendern Sie zunaechst Ihr Passwort im Abschnitt unten.
+        {% if requires_mfa_setup %}
+          Richten Sie anschliessend die verpflichtende Zwei-Faktor-Anmeldung ein.
+        {% endif %}
+      </p>
+    </div>
+  {% elseif requires_mfa_setup %}
+    <div class="flash-banner flash-warning section-gap" role="alert">
+      <p class="flash-text">
+        Fuer Ihre Rolle ({{ security_user.role.name }}) ist eine Zwei-Faktor-Anmeldung verpflichtend.
+        Bitte richten Sie unten eine Authenticator-App ein, um alle Bereiche freizuschalten.
+      </p>
+    </div>
+  {% endif %}
+
+  {% if fresh_recovery_codes is not null and fresh_recovery_codes is not empty %}
+    <section class="card panel-card recovery-codes-panel section-gap" aria-labelledby="fresh-recovery-codes-heading">
+      <h2 id="fresh-recovery-codes-heading" class="card-title">Ihre neuen Notfall-Codes (einmalige Anzeige)</h2>
+      <p class="card-text">
+        Speichern oder drucken Sie diese Codes jetzt an einem sicheren Ort ab. Jeder Code kann genau einmal genutzt werden,
+        falls Ihre Authenticator-App nicht verfuegbar ist. Nach dem Verlassen dieser Seite sind die Codes nicht erneut einsehbar.
+      </p>
+      <ul class="recovery-codes-grid" aria-label="Liste der Notfall-Codes">
+        {% for recovery_code in fresh_recovery_codes %}
+          <li class="recovery-code-item tabular-nums">{{ recovery_code }}</li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  <div class="profile-grid">
+    <section class="card panel-card" aria-labelledby="security-status-heading">
+      <h2 id="security-status-heading" class="card-title">Schutzstatus</h2>
+      <dl class="security-status-list">
+        <div class="security-status-row">
+          <dt>Zwei-Faktor-Anmeldung</dt>
+          <dd>
+            {% if totp_enabled %}
+              <span class="badge badge-success">Aktiv</span>
+            {% elseif requires_mfa_setup %}
+              <span class="badge badge-warning">Einrichtung erforderlich</span>
+            {% else %}
+              <span class="badge badge-neutral">Optional (nicht aktiv)</span>
+            {% endif %}
+          </dd>
+        </div>
+        <div class="security-status-row">
+          <dt>Rollenvorgabe</dt>
+          <dd>{{ is_mfa_mandatory ? 'Verpflichtend fuer Ihre Rolle' : 'Freiwillige Zusatzsicherheit' }}</dd>
+        </div>
+        <div class="security-status-row">
+          <dt>Verbleibende Notfall-Codes</dt>
+          <dd class="tabular-nums">{{ totp_enabled ? remaining_recovery_codes : 0 }}</dd>
+        </div>
+        <div class="security-status-row">
+          <dt>Identitaetsbestaetigung</dt>
+          <dd>
+            {% if step_up_active %}
+              <span class="badge badge-success">Aktiv</span>
+            {% else %}
+              <span class="badge badge-neutral">Nicht bestaetigt</span>
+            {% endif %}
+          </dd>
+        </div>
+      </dl>
+
+      {% if not step_up_active %}
+        <div class="form-actions">
+          <a
+            href="{{ path('app_account_step_up', {return_to: path('app_account_security')}) }}"
+            class="btn btn-secondary"
+          >
+            Identitaet jetzt bestaetigen
+          </a>
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="card panel-card" aria-labelledby="security-totp-heading">
+      <div class="card-title-row">
+        <h2 id="security-totp-heading" class="card-title">Authenticator-App</h2>
+        {{ include('_partials/_info_tip.html.twig', {
+          id: 'totp-info-tip',
+          label: 'Hinweise zur Authenticator-App anzeigen',
+          text: 'Funktioniert mit gaengigen Apps wie FreeOTP, Aegis, KeePassXC, Microsoft oder Google Authenticator (zeitbasierte 6-stellige Einmalcodes alle 30 Sekunden).',
+        }, with_context: false) }}
+      </div>
+
+      {% if totp_enabled %}
+        <p class="card-text">
+          Ihre Authenticator-App ist aktiv. Bei jeder Anmeldung wird zusaetzlich zum Passwort ein 6-stelliger Einmalcode abgefragt.
+        </p>
+
+        <div class="form-actions">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            data-row-dialog-target="recovery-regen-dialog"
+            data-row-action="{{ path('app_account_security_recovery_regenerate') }}"
+            data-row-csrf="{{ csrf_token('mfa_recovery_regen') }}"
+          >
+            Neue Notfall-Codes erzeugen
+          </button>
+
+          {% if can_disable_totp %}
+            <button
+              type="button"
+              class="btn btn-danger"
+              data-row-dialog-target="totp-disable-dialog"
+              data-row-action="{{ path('app_account_security_totp_disable') }}"
+              data-row-csrf="{{ csrf_token('mfa_totp_disable') }}"
+            >
+              Authenticator-App deaktivieren
+            </button>
+          {% endif %}
+        </div>
+
+        {% if not can_disable_totp %}
+          <p class="form-hint">
+            Da fuer Ihre Rolle eine Zwei-Faktor-Anmeldung vorgeschrieben ist, kann die Authenticator-App derzeit nicht deaktiviert werden.
+          </p>
+        {% endif %}
+      {% elseif pending_totp_setup is not null %}
+        <p class="card-text">
+          1. Scannen Sie den QR-Code mit Ihrer Authenticator-App.<br>
+          2. Geben Sie den angezeigten 6-stelligen Code ein, um den Schutz zu aktivieren.
+        </p>
+
+        <div class="qr-frame">
+          <img
+            src="{{ pending_totp_setup.qrDataUri }}"
+            alt="QR-Code fuer die Authenticator-App"
+            class="qr-image"
+            width="220"
+            height="220"
+          >
+        </div>
+
+        <details class="security-details">
+          <summary class="security-details-summary">Schluessel manuell eingeben</summary>
+          <div class="security-details-body">
+            <p class="card-text">Falls Ihre App keinen QR-Code scannen kann, geben Sie diesen Einrichtungsschluessel ein:</p>
+            <p class="totp-manual-key tabular-nums">{{ pending_totp_setup.manualKey }}</p>
+          </div>
+        </details>
+
+        <form method="post" action="{{ path('app_account_security_totp_confirm') }}" class="stack-form">
+          <input type="hidden" name="_token" value="{{ csrf_token('mfa_totp_confirm') }}">
+
+          <div class="form-field">
+            <label for="setup-totp-code" class="form-label">6-stelliger Bestaetigungscode</label>
+            <input
+              id="setup-totp-code"
+              name="code"
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="12"
+              class="form-input tabular-nums"
+              placeholder="123456"
+              required
+            >
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Einrichtung abschliessen</button>
+          </div>
+        </form>
+      {% else %}
+        <p class="card-text">
+          Schuetzen Sie Ihr Konto mit einer Authenticator-App auf dem Smartphone oder im Passwortmanager.
+          Nach der Aktivierung erhalten Sie zusaetzlich 8 einmalige Notfall-Codes.
+        </p>
+
+        <form method="post" action="{{ path('app_account_security_totp_start') }}" class="stack-form">
+          <input type="hidden" name="_token" value="{{ csrf_token('mfa_totp_start') }}">
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Authenticator-App einrichten</button>
+          </div>
+        </form>
+      {% endif %}
+    </section>
+
+    <section class="card panel-card" aria-labelledby="security-password-heading">
+      <h2 id="security-password-heading" class="card-title">Passwort aendern</h2>
+      <form
+        method="post"
+        action="{{ path('app_account_security_password') }}"
+        class="stack-form"
+        data-track-unsaved
+      >
+        <input type="hidden" name="_token" value="{{ csrf_token('profile_password') }}">
+
+        <div class="form-field">
+          <label for="security-current-password" class="form-label">Aktuelles Passwort</label>
+          <div class="password-field">
+            <input
+              id="security-current-password"
+              name="current_password"
+              type="password"
+              class="form-input password-input"
+              autocomplete="current-password"
+              required
+            >
+            <button
+              type="button"
+              class="btn btn-secondary password-toggle-btn"
+              data-password-toggle="security-current-password"
+              aria-pressed="false"
+            >
+              Anzeigen
+            </button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="security-new-password" class="form-label">Neues Passwort (mindestens {{ min_password_length }} Zeichen)</label>
+          <div class="password-field">
+            <input
+              id="security-new-password"
+              name="new_password"
+              type="password"
+              class="form-input password-input"
+              autocomplete="new-password"
+              minlength="{{ min_password_length }}"
+              required
+            >
+            <button
+              type="button"
+              class="btn btn-secondary password-toggle-btn"
+              data-password-toggle="security-new-password"
+              aria-pressed="false"
+            >
+              Anzeigen
+            </button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="security-confirm-password" class="form-label">Neues Passwort wiederholen</label>
+          <input
+            id="security-confirm-password"
+            name="confirm_password"
+            type="password"
+            class="form-input"
+            autocomplete="new-password"
+            minlength="{{ min_password_length }}"
+            required
+          >
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Passwort aktualisieren</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <dialog id="recovery-regen-dialog" class="app-dialog" aria-labelledby="recovery-regen-dialog-title">
+    <form method="post" action="{{ path('app_account_security_recovery_regenerate') }}" class="stack-form">
+      <div class="dialog-header">
+        <h2 id="recovery-regen-dialog-title" class="dialog-title">Neue Notfall-Codes erzeugen</h2>
+        <button type="button" class="btn-icon" data-dialog-close aria-label="Dialog schliessen"><span aria-hidden="true">X</span></button>
+      </div>
+
+      <input type="hidden" name="_token" value="{{ csrf_token('mfa_recovery_regen') }}">
+
+      <p class="card-text">
+        Moechten Sie 8 neue Notfall-Codes erzeugen? Alle bisherigen Notfall-Codes werden dadurch sofort ungueltig.
+      </p>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+        <button type="submit" class="btn btn-primary">Neue Codes erzeugen</button>
+      </div>
+    </form>
+  </dialog>
+
+  {% if can_disable_totp %}
+    <dialog id="totp-disable-dialog" class="app-dialog" aria-labelledby="totp-disable-dialog-title">
+      <form method="post" action="{{ path('app_account_security_totp_disable') }}" class="stack-form">
+        <div class="dialog-header">
+          <h2 id="totp-disable-dialog-title" class="dialog-title">Authenticator-App deaktivieren</h2>
+          <button type="button" class="btn-icon" data-dialog-close aria-label="Dialog schliessen"><span aria-hidden="true">X</span></button>
+        </div>
+
+        <input type="hidden" name="_token" value="{{ csrf_token('mfa_totp_disable') }}">
+
+        <p class="card-text">
+          Soll die Zwei-Faktor-Anmeldung fuer Ihr Konto wirklich deaktiviert werden? Alle gespeicherten Notfall-Codes werden dabei geloescht.
+        </p>
+
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          <button type="submit" class="btn btn-danger">Jetzt deaktivieren</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+{% endblock %}
