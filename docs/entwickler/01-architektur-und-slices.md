@@ -18,8 +18,8 @@ Die **KGA Einfahrgenehmigung** ist als **Single-Association Modular Monolith** (
 
 | Slice / Schicht     | Verantwortung                                                                                                                                                                                                                                                                               |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/SharedKernel/` | Gemeinsame Value Objects (`PermitCode`), `ClockInterface` / `SystemClock`, globale HTTP-Security-Header (`SecurityHeadersSubscriber`)                                                                                                                                                       |
-| `src/Contracts/`    | Schlanke Cross-Slice-Ports/Interfaces (einziger erlaubter Kopplungspunkt zwischen Slices)                                                                                                                                                                                                   |
+| `src/SharedKernel/` | Gemeinsame Value Objects (`PermitCode`, `LicensePlate`, `PlotNumber`, `MoneyCents`, `EmailAddress`, `VoucherCode`), `ClockInterface` / `SystemClock`, Key-Ring-Crypto, Blind-Index, globale HTTP-Security-Header (`SecurityHeadersSubscriber`)                                              |
+| `src/Contracts/`    | Schlanke Cross-Slice-Ports/Interfaces (einziger erlaubter Kopplungspunkt zwischen Slices, z. B. `Crypto/` und `Audit/`)                                                                                                                                                                     |
 | `src/Identity/`     | Benutzer (`users`), Rollen (`roles`), `PermissionCatalog` (49 Schluessel), `EffectivePermissions`, `AccessPolicy`, Symfony Security (`StaffUserProvider`, `StaffUserChecker`, `PermissionVoter`, `SessionIntegritySubscriber`), GD-Avatar-Speicherung, CLI-Bootstrap, spaeter MFA & Step-Up |
 | `src/Permit/`       | Einfahrgenehmigungen, Tarife, Oeffnungs-/Ruhezeiten, Feiertagslogik, oeffentliches Formular, `/embed`, `/verify`, `/check`                                                                                                                                                                  |
 | `src/Voucher/`      | Gutschein-Regeln, Rabattberechnung, pessimistisches Locking bei Einloesung, Archiv                                                                                                                                                                                                          |
@@ -48,13 +48,39 @@ Die **KGA Einfahrgenehmigung** ist als **Single-Association Modular Monolith** (
 - `Console/`: `BootstrapSuperadminCommand` (`app:identity:bootstrap-superadmin`).
 - `Http/Controller/`: `LoginController`, `LogoutController`, `DashboardController`, `ProfileController`, `UserController`, `RoleController`, `AvatarController`.
 
+## System-Slice & Cross-Slice-Audit-Port (Phase 2B)
+
+### Cross-Slice-Port (`src/Contracts/Audit/`)
+
+Damit Fach-Slices (z. B. `Identity`, `Permit`, `Voucher`, `Finance`) Sicherheits- und Verwaltungsereignisse protokollieren koennen, ohne `src/System/` direkt zu referenzieren, definiert `src/Contracts/Audit/` vier schlanke Vertragstypen:
+
+- `AuditActorType`: Backed-Enum mit den kanonischen Akteur-Typen `superadmin`, `staff`, `applicant`, `system_cron` und `anonymous` sowie `label()` fuer deutsche UI-Bezeichnungen.
+- `AuditActor`: Unveraenderliches `readonly`-Value-Object mit Factory-Methoden (`staff()`, `anonymous()`, `systemCron()`) und Momentaufnahme von `userId`, `username`, `roleId`, `roleName` und `isSuperadmin`.
+- `AuditEntry`: Unveraenderliches `readonly`-Datenobjekt (`action`, `actor`, `targetType`, `targetId`, `context`, `ipAddress`, `isSuperadminEvent`) mit `isSuperadminScoped()`.
+- `AuditLoggerInterface`: Einzelne Methode `log(AuditEntry $entry): void`, per DI-Alias in `config/services.yaml` auf `App\System\Infrastructure\Audit\DoctrineAuditLogger` gebunden (in `when@test` `public: true`).
+
+### Reine Domain (`src/System/Domain/`)
+
+- `AuditContextRedactor`: Rekursive, case-insensitive Secret-Redaktion (`[REDACTED]`) sowie Tiefen-, Laengen- und Element-Grenzen ohne Framework-Abhaengigkeit.
+- `AuditVisibilityPolicy`: Fail-closed Sichtbarkeits- und Einblendregeln fuer das Audit-Log und Superadmin-Eintraege.
+- `AuditLogFilter`: Normalisierung, Datumsvalidierung (`YYYY-MM-DD`, automatischer Tausch bei `dateFrom > dateTo`), Paginierung und Query-Parameter-Serialisierung.
+
+### Infrastructure (`src/System/Infrastructure/`)
+
+- `Audit/DoctrineAuditLogger`: Direkter DBAL-`insert()` in `audit_logs` (isoliert von laufender Doctrine-`UnitOfWork` und fehlgeschlagenen Auth-Flows).
+- `Persistence/Entity/AuditLogEntity` & `Persistence/Repository/AuditLogRepository`: Paginierte Filterabfragen (`findPaginated()`) sowie `findDistinctRoles()` und `findDistinctActions()` via `SELECT DISTINCT` auf `audit_logs`.
+- **Entkopplungs-Entscheidung fuer `findDistinctRoles()`:** Das Rollen-Dropdown auf `/system/audit-log` liest bewusst die historischen Rollen-Momentaufnahmen (`actor_role_id`, `actor_role_name`) per `SELECT DISTINCT` direkt aus `audit_logs` statt auf `Identity`-Repositories zuzugreifen. Dadurch bleibt `System` zu 100 % frei von `Identity`-Kopplungen, und spaeter umbenannte oder geloeschte Rollen bleiben in historischen Filtern erhalten.
+- `Http/Controller/AuditLogController`: `GET /system/audit-log` (`app_system_audit_log`, `#[IsGranted('system.audit.view')]`).
+- `Console/RotateEncryptionKeyCommand`: Protokolliert ausgefuehrte Schluesselrotationen (`--execute`) als `system_cron`-Ereignis (`system.encryption.key_rotated`).
+
 ## Architektur-Grenzen (`deptrac.yaml`)
 
 `deptrac.yaml` erzwingt die Schichtung automatisch in `composer check-fast`, `composer check-all` und `composer verify-phase` (**0 Verstoesse**):
 
-- **Pure Domain Layers** (`SharedKernelDomain`, `IdentityDomain`, `PermitDomain`, `VoucherDomain`, `FinanceDomain`):
+- **Pure Domain Layers** (`SharedKernelDomain`, `IdentityDomain`, `PermitDomain`, `VoucherDomain`, `FinanceDomain`, **`SystemDomain`**):
   - `SharedKernelDomain` darf nur auf `Vendor` (ausgenommen `Symfony\*` und `Doctrine\*`) zugreifen.
-  - Fach-Domain-Layer duerfen nur auf `SharedKernelDomain`, `Contracts` und frameworkfreies `Vendor` zugreifen.
+  - Fach-Domain-Layer (inkl. `SystemDomain` fuer `src/System/Domain/.*` mit **0 Symfony-/Doctrine-Abhaengigkeiten**) duerfen nur auf `SharedKernelDomain`, `Contracts` und frameworkfreies `Vendor` zugreifen.
+  - Der Layer `System` schliesst `src/System/Domain/.*` per `must_not` explizit aus und darf zusaetzlich auf `SystemDomain` zugreifen.
 - **Global Layers:**
   - `Contracts` darf nur auf `SharedKernelDomain` und frameworkfreies `Vendor` zugreifen.
   - `SharedKernel` darf auf `SharedKernelDomain`, `Contracts`, `FrameworkAndOrm` und `Vendor` zugreifen.

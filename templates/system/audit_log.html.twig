@@ -1,0 +1,212 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Protokoll (Audit-Log) - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}Protokoll{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Aenderungsprotokoll (Audit-Log)</h1>
+      <p class="page-subtitle">Nachvollziehbare Sicherheits- und Verwaltungsereignisse mit Akteur- und Rollen-Momentaufnahme.</p>
+    </div>
+  </header>
+
+  <section class="card toolbar-card" aria-label="Protokoll filtern">
+    <form method="get" action="{{ path('app_system_audit_log') }}" class="filter-bar">
+      <div class="form-field">
+        <label for="audit-filter-action" class="form-label">Aktion</label>
+        <select id="audit-filter-action" name="action" class="form-input">
+          <option value="">Alle Aktionen</option>
+          {% for action_name in available_actions %}
+            <option value="{{ action_name }}"{% if filter.action == action_name %} selected{% endif %}>{{ action_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="audit-filter-actor-type" class="form-label">Akteur-Typ</label>
+        <select id="audit-filter-actor-type" name="actor_type" class="form-input">
+          <option value="">Alle Typen</option>
+          {% for type in actor_types %}
+            <option value="{{ type.value }}"{% if filter.actorType is not null and filter.actorType.value == type.value %} selected{% endif %}>{{ type.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="audit-filter-role" class="form-label">Rolle</label>
+        <select id="audit-filter-role" name="actor_role_id" class="form-input">
+          <option value="">Alle Rollen</option>
+          {% for role_option in available_roles %}
+            <option value="{{ role_option.id }}"{% if filter.actorRoleId == role_option.id %} selected{% endif %}>{{ role_option.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="audit-filter-date-from" class="form-label">Datum von</label>
+        <input
+          id="audit-filter-date-from"
+          name="date_from"
+          type="date"
+          value="{{ filter.dateFrom ?? '' }}"
+          class="form-input"
+        >
+      </div>
+
+      <div class="form-field">
+        <label for="audit-filter-date-to" class="form-label">Datum bis</label>
+        <input
+          id="audit-filter-date-to"
+          name="date_to"
+          type="date"
+          value="{{ filter.dateTo ?? '' }}"
+          class="form-input"
+        >
+      </div>
+
+      <div class="form-field filter-field-grow">
+        <label for="audit-filter-q" class="form-label">Suche</label>
+        <input
+          id="audit-filter-q"
+          name="q"
+          type="search"
+          value="{{ filter.search ?? '' }}"
+          class="form-input"
+          placeholder="Aktion, Benutzername, Rolle oder Ziel-ID"
+        >
+      </div>
+
+      {% if can_view_superadmin %}
+        <div class="audit-filter-toggle">
+          <label class="checkbox-item">
+            <input
+              id="audit-filter-superadmin"
+              name="include_superadmin"
+              type="checkbox"
+              value="1"
+              {% if include_superadmin %}checked{% endif %}
+            >
+            <span>Superadmin-Eintraege einblenden</span>
+          </label>
+          {{ include('_partials/_info_tip.html.twig', {
+            id: 'audit-superadmin-tip',
+            label: 'Hinweis zu Superadmin-Eintraegen',
+            text: 'Aktionen von Superadmins werden immer vollstaendig protokolliert, sind aber standardmaessig ausgeblendet. Nur berechtigte Konten koennen sie hier gezielt einblenden.',
+          }, with_context: false) }}
+        </div>
+      {% endif %}
+
+      <div class="filter-actions">
+        <button type="submit" class="btn btn-primary">Filtern</button>
+        {% if filter.hasActiveFilters %}
+          <a href="{{ path('app_system_audit_log') }}" class="btn btn-secondary">Zuruecksetzen</a>
+        {% endif %}
+      </div>
+    </form>
+  </section>
+
+  <section class="card table-card" aria-labelledby="audit-table-heading">
+    <h2 id="audit-table-heading" class="sr-only">Protokolleintraege</h2>
+
+    {% if entries is empty %}
+      <p class="empty-state">Keine Protokolleintraege fuer die gewaehlten Filter gefunden.</p>
+    {% else %}
+      <div class="table-wrap">
+        <table class="responsive-table data-table">
+          <thead>
+            <tr>
+              <th scope="col">Zeitpunkt</th>
+              <th scope="col">Aktion</th>
+              <th scope="col">Akteur</th>
+              <th scope="col">Ziel</th>
+              <th scope="col">IP-Adresse</th>
+              <th scope="col">Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for entry in entries %}
+              {% set action_badge_class = 'badge-neutral' %}
+              {% if 'failed' in entry.action or 'deleted' in entry.action or 'disabled' in entry.action or 'deactivated' in entry.action %}
+                {% set action_badge_class = 'badge-warning' %}
+              {% elseif 'success' in entry.action or 'created' in entry.action or 'enabled' in entry.action or 'activated' in entry.action %}
+                {% set action_badge_class = 'badge-success' %}
+              {% endif %}
+
+              <tr>
+                <td data-label="Zeitpunkt" class="tabular-nums">
+                  {{ entry.occurredAtUtc|date('d.m.Y H:i:s', app_timezone) }}
+                </td>
+                <td data-label="Aktion">
+                  <span class="badge {{ action_badge_class }}">{{ entry.action }}</span>
+                </td>
+                <td data-label="Akteur">
+                  <div class="audit-actor-cell">
+                    <span class="audit-actor-name">{{ entry.actorUsername ?? entry.actorTypeLabel }}</span>
+                    <div class="audit-meta-row">
+                      <span class="badge badge-neutral">{{ entry.actorTypeLabel }}</span>
+                      {% if entry.actorRoleName is not null %}
+                        <span class="badge badge-info">{{ entry.actorRoleName }}</span>
+                      {% endif %}
+                      {% if entry.isSuperadminEvent %}
+                        <span class="badge badge-warning">Superadmin</span>
+                      {% endif %}
+                    </div>
+                  </div>
+                </td>
+                <td data-label="Ziel">
+                  {% if entry.targetType is not null or entry.targetId is not null %}
+                    <span class="audit-target-text">
+                      {{ entry.targetType ?? '-' }}{% if entry.targetId is not null %}: {{ entry.targetId }}{% endif %}
+                    </span>
+                  {% else %}
+                    <span class="text-muted">-</span>
+                  {% endif %}
+                </td>
+                <td data-label="IP-Adresse" class="tabular-nums">
+                  {{ entry.ipAddress ?? '-' }}
+                </td>
+                <td data-label="Details">
+                  {% if entry.prettyContext is not null %}
+                    <details class="audit-details">
+                      <summary class="audit-details-summary">Kontext anzeigen</summary>
+                      <pre class="audit-context-pre"><code>{{ entry.prettyContext }}</code></pre>
+                    </details>
+                  {% else %}
+                    <span class="text-muted">-</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <nav class="pagination" aria-label="Seitennavigation">
+        <p class="pagination-meta tabular-nums">
+          Seite {{ current_page }} von {{ total_pages }} ({{ total_entries }} {{ total_entries == 1 ? 'Eintrag' : 'Eintraege' }})
+        </p>
+        {% if total_pages > 1 %}
+          <div class="pagination-actions">
+            {% if current_page > 1 %}
+              <a
+                href="{{ path('app_system_audit_log', filter.toQueryParameters(current_page - 1)) }}"
+                class="btn btn-secondary btn-sm"
+              >
+                Zurueck
+              </a>
+            {% endif %}
+            {% if current_page < total_pages %}
+              <a
+                href="{{ path('app_system_audit_log', filter.toQueryParameters(current_page + 1)) }}"
+                class="btn btn-secondary btn-sm"
+              >
+                Weiter
+              </a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </nav>
+    {% endif %}
+  </section>
+{% endblock %}

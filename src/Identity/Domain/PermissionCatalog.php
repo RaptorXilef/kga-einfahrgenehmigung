@@ -13,6 +13,7 @@ final class PermissionCatalog
     public const string SYSTEM_USERS_MANAGE = 'system.users.manage';
     public const string SYSTEM_ROLES_MANAGE = 'system.roles.manage';
     public const string SYSTEM_MANAGE = 'system.manage';
+    public const string SYSTEM_AUDIT_VIEW = 'system.audit.view';
     public const string SYSTEM_AUDIT_VIEW_SUPERADMIN = 'system.audit.view_superadmin';
 
     public const string ROLE_ADMIN_ID = 'role_admin';
@@ -348,7 +349,7 @@ final class PermissionCatalog
                     self::SYSTEM_ROLES_MANAGE,
                     'system.settings.manage',
                     'system.logs.view',
-                    'system.audit.view',
+                    self::SYSTEM_AUDIT_VIEW,
                     'system.backup.manage',
                     'system.maintenance.execute',
                     'system.update.execute',
@@ -367,7 +368,7 @@ final class PermissionCatalog
                 hint: 'Erlaubt die Einsicht in technische Versand- und Systemprotokolle.',
             ),
             new PermissionDefinition(
-                key: 'system.audit.view',
+                key: self::SYSTEM_AUDIT_VIEW,
                 group: 'System',
                 label: 'Aenderungsprotokoll (Audit-Log) ansehen',
                 hint: 'Erlaubt die Einsicht nachvollziehbarer Aenderungen an Daten und Rechten.',

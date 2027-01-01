@@ -31,10 +31,12 @@ services:
             - '../src/Permit/Domain/'
             - '../src/Voucher/Domain/'
             - '../src/Finance/Domain/'
+            - '../src/System/Domain/'
 
     App\SharedKernel\Domain\ClockInterface: '@App\SharedKernel\Infrastructure\Time\SystemClock'
     App\Contracts\Crypto\SecretEncryptorInterface: '@App\SharedKernel\Infrastructure\Crypto\Aes256GcmSecretEncryptor'
     App\Contracts\Crypto\BlindIndexInterface: '@App\SharedKernel\Infrastructure\Crypto\HmacBlindIndexService'
+    App\Contracts\Audit\AuditLoggerInterface: '@App\System\Infrastructure\Audit\DoctrineAuditLogger'
 
 when@test:
     parameters:
@@ -51,6 +53,10 @@ when@test:
 
         App\Contracts\Crypto\BlindIndexInterface:
             alias: App\SharedKernel\Infrastructure\Crypto\HmacBlindIndexService
+            public: true
+
+        App\Contracts\Audit\AuditLoggerInterface:
+            alias: App\System\Infrastructure\Audit\DoctrineAuditLogger
             public: true
 
         App\Tests\Support\Doctrine\SqlQueryCounterMiddleware:

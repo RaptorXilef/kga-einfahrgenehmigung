@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http\Controller;
 
+use App\Contracts\Audit\AuditEntry;
+use App\Contracts\Audit\AuditLoggerInterface;
 use App\Contracts\Crypto\SecretEncryptorInterface;
 use App\Identity\Domain\MfaPolicy;
 use App\Identity\Domain\RecoveryCodeService;
@@ -27,6 +29,7 @@ final class TwoFactorController extends AbstractController
         private readonly SecretEncryptorInterface $encryptor,
         private readonly SessionIntegritySubscriber $sessionIntegrity,
         private readonly ClockInterface $clock,
+        private readonly AuditLoggerInterface $auditLogger,
         #[Autowire(service: 'limiter.mfa_totp')]
         private readonly RateLimiterFactoryInterface $mfaTotpLimiter,
     ) {
@@ -87,6 +90,17 @@ final class TwoFactorController extends AbstractController
                     $limiter->reset();
 
                     $remainingCount = count($remainingHashes);
+                    $this->auditLogger->log(new AuditEntry(
+                        action: 'auth.2fa.recovery_used',
+                        actor: $securityUser->toAuditActor(),
+                        targetType: 'user',
+                        targetId: $securityUser->getId(),
+                        context: [
+                            'remaining_codes' => $remainingCount,
+                        ],
+                        ipAddress: $request->getClientIp(),
+                    ));
+
                     if ($remainingCount === 0) {
                         $this->addFlash(
                             'warning',
@@ -101,6 +115,15 @@ final class TwoFactorController extends AbstractController
 
                     return $this->redirectAfterMfa($securityUser);
                 }
+
+                $this->auditLogger->log(new AuditEntry(
+                    action: 'auth.2fa.failed',
+                    actor: $securityUser->toAuditActor(),
+                    targetType: 'user',
+                    targetId: $securityUser->getId(),
+                    context: ['method' => 'recovery_code'],
+                    ipAddress: $request->getClientIp(),
+                ));
 
                 $errorMessage = 'Der eingegebene Notfall-Code ist ungueltig oder wurde bereits verwendet.';
                 $statusCode = Response::HTTP_UNPROCESSABLE_ENTITY;
@@ -125,8 +148,26 @@ final class TwoFactorController extends AbstractController
                     $this->completeMfaLogin($request);
                     $limiter->reset();
 
+                    $this->auditLogger->log(new AuditEntry(
+                        action: 'auth.2fa.success',
+                        actor: $securityUser->toAuditActor(),
+                        targetType: 'user',
+                        targetId: $securityUser->getId(),
+                        context: ['method' => 'totp'],
+                        ipAddress: $request->getClientIp(),
+                    ));
+
                     return $this->redirectAfterMfa($securityUser);
                 }
+
+                $this->auditLogger->log(new AuditEntry(
+                    action: 'auth.2fa.failed',
+                    actor: $securityUser->toAuditActor(),
+                    targetType: 'user',
+                    targetId: $securityUser->getId(),
+                    context: ['method' => 'totp'],
+                    ipAddress: $request->getClientIp(),
+                ));
 
                 $errorMessage = 'Der 6-stellige Bestaetigungscode ist ungueltig oder wurde bereits verwendet. Bitte pruefen Sie den aktuellen Code in Ihrer Authenticator-App.';
                 $statusCode = Response::HTTP_UNPROCESSABLE_ENTITY;

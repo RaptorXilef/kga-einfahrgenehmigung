@@ -6,7 +6,8 @@
       "src/Identity/Domain",
       "src/Permit/Domain",
       "src/Voucher/Domain",
-      "src/Finance/Domain"
+      "src/Finance/Domain",
+      "src/System/Domain"
     ],
     "excludes": [
       "Time/AppTimezone.php"

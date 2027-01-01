@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Performance;
 
+use App\Contracts\Audit\AuditActor;
+use App\Contracts\Audit\AuditEntry;
+use App\Contracts\Audit\AuditLoggerInterface;
 use App\Identity\Domain\PermissionCatalog;
 use App\Identity\Domain\Username;
 use App\Identity\Infrastructure\Persistence\Entity\RoleEntity;
@@ -145,6 +148,60 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
             $rolesQueriesWith4,
             $counter->getCount(),
             'Expected delta === 0 SQL queries on /roles when scaling from 4 to 10 roles.',
+        );
+
+        /** @var AuditLoggerInterface $auditLogger */
+        $auditLogger = static::getContainer()->get(AuditLoggerInterface::class);
+        for ($i = 1; $i <= 2; ++$i) {
+            $auditLogger->log(new AuditEntry(
+                action: 'user.updated',
+                actor: AuditActor::staff(
+                    userId: $user2->getId(),
+                    username: $user2->getUsername(),
+                    roleId: $roles[PermissionCatalog::ROLE_INSPECTOR_ID]->getId(),
+                    roleName: $roles[PermissionCatalog::ROLE_INSPECTOR_ID]->getName(),
+                    isSuperadmin: false,
+                ),
+                targetType: 'user',
+                targetId: 'target-'.$i,
+                context: ['step' => $i],
+                ipAddress: '127.0.0.1',
+            ));
+        }
+
+        $counter->start();
+        $this->client->request('GET', '/system/audit-log');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $auditQueriesWith2 = $counter->getCount();
+        self::assertLessThanOrEqual(8, $auditQueriesWith2);
+
+        // Scale to 8 audit entries -> query count delta MUST be 0!
+        for ($i = 3; $i <= 8; ++$i) {
+            $auditLogger->log(new AuditEntry(
+                action: 'user.updated',
+                actor: AuditActor::staff(
+                    userId: $user2->getId(),
+                    username: $user2->getUsername(),
+                    roleId: $roles[PermissionCatalog::ROLE_INSPECTOR_ID]->getId(),
+                    roleName: $roles[PermissionCatalog::ROLE_INSPECTOR_ID]->getName(),
+                    isSuperadmin: false,
+                ),
+                targetType: 'user',
+                targetId: 'target-'.$i,
+                context: ['step' => $i],
+                ipAddress: '127.0.0.1',
+            ));
+        }
+
+        $counter->start();
+        $this->client->request('GET', '/system/audit-log');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame(
+            $auditQueriesWith2,
+            $counter->getCount(),
+            'Expected delta === 0 SQL queries on /system/audit-log when scaling from 2 to 8 entries.',
         );
     }
 

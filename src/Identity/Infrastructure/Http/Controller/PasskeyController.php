@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http\Controller;
 
+use App\Contracts\Audit\AuditActor;
+use App\Contracts\Audit\AuditEntry;
+use App\Contracts\Audit\AuditLoggerInterface;
 use App\Identity\Domain\MfaPolicy;
 use App\Identity\Domain\SafeRedirectPath;
 use App\Identity\Infrastructure\Persistence\Entity\UserPasskeyEntity;
@@ -41,6 +44,7 @@ final class PasskeyController extends AbstractController
         private readonly StaffUserChecker $userChecker,
         private readonly Security $security,
         private readonly ClockInterface $clock,
+        private readonly AuditLoggerInterface $auditLogger,
         #[Autowire(service: 'limiter.passkey_login')]
         private readonly RateLimiterFactoryInterface $passkeyLoginLimiter,
         #[Autowire(service: 'limiter.passkey_register')]
@@ -174,6 +178,14 @@ final class PasskeyController extends AbstractController
         }
 
         $limiter->reset();
+        $this->auditLogger->log(new AuditEntry(
+            action: 'auth.passkey.registered',
+            actor: $securityUser->toAuditActor(),
+            targetType: 'passkey',
+            targetId: $passkey->getId(),
+            context: ['label' => $passkey->getLabel()],
+            ipAddress: $request->getClientIp(),
+        ));
         $this->addFlash('success', sprintf('Passkey "%s" wurde erfolgreich hinzugefuegt.', $passkey->getLabel()));
 
         return new JsonResponse([
@@ -225,8 +237,18 @@ final class PasskeyController extends AbstractController
             return $stepUpRedirect;
         }
 
+        $deletedId = $passkey->getId();
         $deletedLabel = $passkey->getLabel();
         $this->passkeyRepository->remove($passkey);
+
+        $this->auditLogger->log(new AuditEntry(
+            action: 'auth.passkey.deleted',
+            actor: $securityUser->toAuditActor(),
+            targetType: 'passkey',
+            targetId: $deletedId,
+            context: ['label' => $deletedLabel],
+            ipAddress: $request->getClientIp(),
+        ));
 
         $this->addFlash('success', sprintf('Passkey "%s" wurde entfernt.', $deletedLabel));
 
@@ -317,6 +339,15 @@ final class PasskeyController extends AbstractController
         } catch (WebAuthnConfigurationException $e) {
             return $this->jsonError($e->getMessage(), Response::HTTP_SERVICE_UNAVAILABLE);
         } catch (WebAuthnVerificationException $e) {
+            $this->auditLogger->log(new AuditEntry(
+                action: 'auth.passkey.login_failed',
+                actor: AuditActor::anonymous(),
+                targetType: 'auth',
+                targetId: null,
+                context: ['reason' => $e->getMessage()],
+                ipAddress: $request->getClientIp(),
+            ));
+
             return $this->jsonError($e->getMessage(), Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
@@ -329,6 +360,15 @@ final class PasskeyController extends AbstractController
             $this->userChecker->checkPreAuth($securityUser);
             $this->userChecker->checkPostAuth($securityUser);
         } catch (AccountStatusException $e) {
+            $this->auditLogger->log(new AuditEntry(
+                action: 'auth.passkey.login_failed',
+                actor: $securityUser->toAuditActor(),
+                targetType: 'passkey',
+                targetId: $passkey->getId(),
+                context: ['reason' => $e->getMessageKey()],
+                ipAddress: $request->getClientIp(),
+            ));
+
             return $this->jsonError($e->getMessageKey(), Response::HTTP_FORBIDDEN);
         }
 
@@ -344,6 +384,15 @@ final class PasskeyController extends AbstractController
         $this->sessionIntegrity->syncSessionFingerprint($request, $securityUser->getPassword());
         $this->sessionIntegrity->markMfaVerified($request);
         $limiter->reset();
+
+        $this->auditLogger->log(new AuditEntry(
+            action: 'auth.passkey.login_success',
+            actor: $securityUser->toAuditActor(),
+            targetType: 'passkey',
+            targetId: $passkey->getId(),
+            context: ['label' => $passkey->getLabel()],
+            ipAddress: $request->getClientIp(),
+        ));
 
         $redirectUrl = $securityUser->mustChangePassword()
             ? $this->generateUrl('app_profile')
@@ -466,6 +515,15 @@ final class PasskeyController extends AbstractController
         $this->sessionIntegrity->markMfaVerified($request);
         $limiter->reset();
 
+        $this->auditLogger->log(new AuditEntry(
+            action: 'auth.passkey.2fa_success',
+            actor: $securityUser->toAuditActor(),
+            targetType: 'passkey',
+            targetId: $passkey->getId(),
+            context: ['label' => $passkey->getLabel()],
+            ipAddress: $request->getClientIp(),
+        ));
+
         $redirectUrl = $securityUser->mustChangePassword()
             ? $this->generateUrl('app_profile')
             : $this->generateUrl('app_dashboard');
@@ -568,6 +626,14 @@ final class PasskeyController extends AbstractController
 
         $this->stepUpService->markVerified($request);
         $limiter->reset();
+        $this->auditLogger->log(new AuditEntry(
+            action: 'auth.passkey.step_up_success',
+            actor: $securityUser->toAuditActor(),
+            targetType: 'passkey',
+            targetId: $passkey->getId(),
+            context: ['label' => $passkey->getLabel()],
+            ipAddress: $request->getClientIp(),
+        ));
         $this->addFlash('success', 'Identitaet per Passkey bestaetigt. Sie koennen die geschuetzte Aktion jetzt ausfuehren.');
 
         $rawReturnTo = is_string($payload['return_to'] ?? null) ? $payload['return_to'] : null;

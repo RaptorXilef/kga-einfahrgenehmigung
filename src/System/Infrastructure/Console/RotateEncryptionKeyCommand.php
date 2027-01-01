@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\System\Infrastructure\Console;
 
+use App\Contracts\Audit\AuditActor;
+use App\Contracts\Audit\AuditEntry;
+use App\Contracts\Audit\AuditLoggerInterface;
 use App\Contracts\Crypto\CryptoException;
 use App\SharedKernel\Infrastructure\Crypto\SecretRotationService;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -21,6 +24,7 @@ final class RotateEncryptionKeyCommand extends Command
 {
     public function __construct(
         private readonly SecretRotationService $rotationService,
+        private readonly AuditLoggerInterface $auditLogger,
     ) {
         parent::__construct();
     }
@@ -85,6 +89,18 @@ final class RotateEncryptionKeyCommand extends Command
         }
 
         if ($report->executed) {
+            $this->auditLogger->log(new AuditEntry(
+                action: 'system.encryption.key_rotated',
+                actor: AuditActor::systemCron('app:security:rotate-encryption-key'),
+                targetType: 'encryption',
+                targetId: null,
+                context: [
+                    'total' => $report->totalRecords(),
+                    'rotated' => $report->totalRotated(),
+                    'already_current' => $report->totalAlreadyCurrent(),
+                ],
+            ));
+
             $io->success(sprintf(
                 'Schluesselrotation abgeschlossen: %d von %d Eintraegen rotiert (%d bereits aktuell).',
                 $report->totalRotated(),

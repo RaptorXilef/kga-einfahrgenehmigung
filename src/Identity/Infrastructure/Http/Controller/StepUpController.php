@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http\Controller;
 
+use App\Contracts\Audit\AuditEntry;
+use App\Contracts\Audit\AuditLoggerInterface;
 use App\Identity\Domain\SafeRedirectPath;
 use App\Identity\Infrastructure\Security\SecurityUser;
 use App\Identity\Infrastructure\Security\StepUpService;
@@ -22,6 +24,7 @@ final class StepUpController extends AbstractController
     public function __construct(
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly StepUpService $stepUpService,
+        private readonly AuditLoggerInterface $auditLogger,
         #[Autowire(service: 'limiter.step_up')]
         private readonly RateLimiterFactoryInterface $stepUpLimiter,
     ) {
@@ -63,10 +66,27 @@ final class StepUpController extends AbstractController
             if ($this->passwordHasher->isPasswordValid($securityUser, $password)) {
                 $limiter->reset();
                 $this->stepUpService->markVerified($request);
+                $this->auditLogger->log(new AuditEntry(
+                    action: 'auth.step_up.success',
+                    actor: $securityUser->toAuditActor(),
+                    targetType: 'user',
+                    targetId: $securityUser->getId(),
+                    context: ['method' => 'password'],
+                    ipAddress: $request->getClientIp(),
+                ));
                 $this->addFlash('success', 'Identitaet bestaetigt. Sie koennen die geschuetzte Aktion jetzt ausfuehren.');
 
                 return new RedirectResponse($safeReturnTo);
             }
+
+            $this->auditLogger->log(new AuditEntry(
+                action: 'auth.step_up.failed',
+                actor: $securityUser->toAuditActor(),
+                targetType: 'user',
+                targetId: $securityUser->getId(),
+                context: ['method' => 'password'],
+                ipAddress: $request->getClientIp(),
+            ));
 
             $errorMessage = 'Das eingegebene Passwort ist nicht korrekt.';
             $statusCode = Response::HTTP_UNPROCESSABLE_ENTITY;

@@ -225,6 +225,42 @@ $insertUserStmt->execute([
     ':role_id' => 'role_inspector',
 ]);
 
+// Seed realistic audit log entries (normal staff + superadmin) so /system/audit-log renders populated rows in E2E.
+$insertAuditStmt = $pdo->prepare(
+    'INSERT INTO audit_logs (id, occurred_at, action, actor_type, actor_user_id, actor_username, actor_role_id, actor_role_name, is_superadmin_event, target_type, target_id, ip_address, context_json) '
+    .'VALUES (:id, :occurred_at, :action, :actor_type, :actor_user_id, :actor_username, :actor_role_id, :actor_role_name, :is_superadmin_event, :target_type, :target_id, :ip_address, :context_json)',
+);
+$insertAuditStmt->execute([
+    ':id' => '00000000-0000-4000-8000-000000000101',
+    ':occurred_at' => $nowUtc,
+    ':action' => 'auth.login.success',
+    ':actor_type' => 'staff',
+    ':actor_user_id' => '00000000-0000-4000-8000-000000000002',
+    ':actor_username' => 'inspector',
+    ':actor_role_id' => 'role_inspector',
+    ':actor_role_name' => 'Kontrolle',
+    ':is_superadmin_event' => 0,
+    ':target_type' => 'user',
+    ':target_id' => '00000000-0000-4000-8000-000000000002',
+    ':ip_address' => '127.0.0.1',
+    ':context_json' => '{"mfa_pending":false,"firewall":"main"}',
+]);
+$insertAuditStmt->execute([
+    ':id' => '00000000-0000-4000-8000-000000000102',
+    ':occurred_at' => $nowUtc,
+    ':action' => 'role.updated',
+    ':actor_type' => 'superadmin',
+    ':actor_user_id' => '00000000-0000-4000-8000-000000000011',
+    ':actor_username' => 'admin_light',
+    ':actor_role_id' => 'role_admin',
+    ':actor_role_name' => 'Administrator',
+    ':is_superadmin_event' => 1,
+    ':target_type' => 'role',
+    ':target_id' => 'role_inspector',
+    ':ip_address' => '127.0.0.1',
+    ':context_json' => '{"name":"Kontrolle","permissions_count":3}',
+]);
+
 $fixture = [
     'adminEmail' => $adminEmail,
     'adminPassword' => $adminPassword,

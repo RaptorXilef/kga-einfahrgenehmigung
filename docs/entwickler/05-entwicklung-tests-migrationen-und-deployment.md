@@ -61,6 +61,26 @@ Jede Migration unter `migrations/` muss idempotent (`tablesExist(...)`) sein und
 
 Phase 2A (SharedKernel-Value-Objects, versionierter AES-256-GCM-Key-Ring, HMAC-Blind-Index, `#[EncryptedField]`, `DoctrineFieldEncryptionListener`, Schluesselrotation inkl. CLI und `scripts/check-ascii.php`) benoetigt **0 Datenbank-Migrationen** und arbeitet direkt auf der bestehenden Spalte `users.totp_secret_encrypted`.
 
+### `Version20270102000100` (Phase 2B: `audit_logs` fuer das vereinheitlichte Audit-Log)
+
+- Legt die Tabelle `audit_logs` idempotent (`tablesExist(['audit_logs'])`) fuer **MariaDB 10.4+/MySQL** (`InnoDB`, `utf8mb4_unicode_ci`) und **SQLite** an.
+- **Spalten & Typen-Paritaet:**
+  - `id VARCHAR(36) NOT NULL` (`PRIMARY KEY`)
+  - `occurred_at DATETIME NOT NULL` (UTC)
+  - `action VARCHAR(100) NOT NULL`
+  - `actor_type VARCHAR(24) NOT NULL` (`superadmin`, `staff`, `applicant`, `system_cron`, `anonymous`)
+  - `actor_user_id VARCHAR(36) DEFAULT NULL`
+  - `actor_username VARCHAR(80) DEFAULT NULL`
+  - `actor_role_id VARCHAR(64) DEFAULT NULL` (historische Rollen-Momentaufnahme ohne FK auf `roles`)
+  - `actor_role_name VARCHAR(100) DEFAULT NULL` (historischer Rollenname)
+  - `is_superadmin_event`: MariaDB `TINYINT(1) DEFAULT 0 NOT NULL` / SQLite `BOOLEAN DEFAULT 0 NOT NULL`
+  - `target_type VARCHAR(64) DEFAULT NULL`
+  - `target_id VARCHAR(80) DEFAULT NULL`
+  - `ip_address VARCHAR(45) DEFAULT NULL`
+  - `context_json`: MariaDB `JSON DEFAULT NULL` / SQLite `CLOB DEFAULT NULL`
+- **Indizes:** `idx_audit_logs_occurred_at (occurred_at)`, `idx_audit_logs_action (action)`, `idx_audit_logs_actor_type (actor_type)`, `idx_audit_logs_actor_user_id (actor_user_id)`, `idx_audit_logs_actor_role_id (actor_role_id)` sowie Komposit-Index `idx_audit_logs_sa_occurred (is_superadmin_event, occurred_at)` fuer performante Standardabfragen ohne Superadmin-Eintraege.
+- **Keine SQL-`DEFAULT`-Werte auf `JSON`/`TEXT`/`CLOB`-Spalten** (nur `DEFAULT NULL`).
+
 ## Umgebungsvariablen (Phase 1B-1, 1B-2 & 2A)
 
 Konfiguriert in `.env` (leere/neutrale Vorgaben), `.env.test` (Test-Platzhalter) und `config/services.yaml`:
@@ -152,6 +172,7 @@ Unter Windows kann der gemeinsam genutzte CLI-OPcache (`opcache.enable_cli=1`) d
 1. **`scripts/test-mutation.php`:** Zentraler Runner fuer `composer test-mutation` und `composer test-mutation-diff`. Startet Infection explizit mit `-d xdebug.mode=off -d opcache.enable_cli=0 -d pcov.enabled=1 -d pcov.directory=src`, nutzt `--threads=8` unter Windows (sonst `12`) und `--min-msi=80 --min-covered-msi=85 --show-mutations=0`.
 2. **`bin/phpunit`:** Prueft `getenv('INFECTION') === '1'` (oder deaktiviertes CLI-OPcache) und reicht `-d opcache.enable_cli=0` explizit an jeden Kind-PHPUnit-Worker weiter.
 3. **`infection.json5`:**
+   - `source.directories`: umfasst `src/SharedKernel/Domain`, `src/Identity/Domain`, `src/Permit/Domain`, `src/Voucher/Domain`, `src/Finance/Domain` und seit Phase 2B auch **`src/System/Domain`**.
    - `testFrameworkOptions`: `--testsuite=Unit --do-not-cache-result` (verhindert veraltete PHPUnit-Result-Caches zwischen Mutanten-Laeufen).
    - `initialTestsPhpOptions`: `-d pcov.enabled=1 -d pcov.directory=src -d xdebug.mode=off -d opcache.enable_cli=0`.
 
@@ -159,20 +180,22 @@ Unter Windows kann der gemeinsam genutzte CLI-OPcache (`opcache.enable_cli=1`) d
 
 - **ParaTest-Worker-Isolation (`TEST_TOKEN`):** `App\Kernel::getCacheDir()` trennt Cache-Ordner (`var/cache/test_w<token>`), SQLite-Datei (`%kernel.cache_dir%/data_test.db`), Cache-Prefix und Monolog-Logs strikt pro Worker.
 - **SQLite-Template-DB-Copy:** `tests/Functional/DatabaseWebTestCase.php` erzeugt pro Worker einmalig eine Schema-Hash-gebundene SQLite-Vorlage (`<dbPath>.<sha256-16>.template.db`) und setzt Datenbanken zwischen Tests per `copy()` zurueck. Fuer MariaDB (`composer test-mariadb`) und `:memory:` greift `TestDatabaseCleaner::dropAllTables()`.
-- **E2E-Bootstrap (`scripts/e2e-bootstrap.php`):** Legt neben dem Superadmin (`admin` via `app:identity:bootstrap-superadmin`, mit real AES-256-GCM-verschluesseltem deterministischem TOTP-Secret und 4 Notfall-Codes) sowie dem Standard-Testbenutzer `inspector` (`role_inspector`, ohne MFA) vier dedizierte Superadmin-Konten (`admin_light`, `admin_dark`, `admin_mobile`, `admin_passkey`) mit eigenen TOTP-Secrets in der isolierten E2E-SQLite-Datenbank an. So werden 30-Sekunden-TOTP-Replay-Kollisionen zwischen parallelen/aufeinanderfolgenden Playwright-Specs ausgeschlossen. `APP_ENCRYPTION_KEY` wird aus Umgebung oder `.env.test` geladen.
-- **Guard-, Phase-1A-, Phase-1B-1-, Phase-1B-2- & Phase-2A-Suites:**
-  - `SecurityHardeningTest` (Header inkl. `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, `/login/2fa`, `/account/security`, `/account/step-up`, HTTP `401` JSON + `no-store` fuer anonyme `POST /api/session/keepalive`, HTTP `403` + `no-store` fuer `POST /login/passkey/options` ohne gueltiges CSRF-Token, Twig-CSP-Scan, 0 `<dialog>` in Tabellen)
+- **E2E-Bootstrap (`scripts/e2e-bootstrap.php`):** Legt neben dem Superadmin (`admin` via `app:identity:bootstrap-superadmin`, mit real AES-256-GCM-verschluesseltem deterministischem TOTP-Secret und 4 Notfall-Codes) sowie dem Standard-Testbenutzer `inspector` (`role_inspector`, ohne MFA) vier dedizierte Superadmin-Konten (`admin_light`, `admin_dark`, `admin_mobile`, `admin_passkey`) mit eigenen TOTP-Secrets in der isolierten E2E-SQLite-Datenbank an. So werden 30-Sekunden-TOTP-Replay-Kollisionen zwischen parallelen/aufeinanderfolgenden Playwright-Specs ausgeschlossen. `APP_ENCRYPTION_KEY` wird aus Umgebung oder `.env.test` geladen. Seit Phase 2B seedet das Skript zusaetzlich zwei repraesentative `audit_logs`-Eintraege (`auth.login.success` als `staff` und `role.updated` als `superadmin`), damit `/system/audit-log` in den E2E-Checks mit gefuellten Zeilen und `<details>`-JSON geprueft wird.
+- **Guard-, Phase-1A-, Phase-1B-1-, Phase-1B-2-, Phase-2A- & Phase-2B-Suites:**
+  - `SecurityHardeningTest` (Header inkl. `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, `/login/2fa`, `/account/security`, `/account/step-up`, **`/system/audit-log`**, HTTP `401` JSON + `no-store` fuer anonyme `POST /api/session/keepalive`, HTTP `403` + `no-store` fuer `POST /login/passkey/options` ohne gueltiges CSRF-Token, Twig-CSP-Scan, 0 `<dialog>` in Tabellen)
   - `MigrationsSchemaSyncTest`
-  - `NPlusOneQueryGuardTest` (auch in `scripts/test-mariadb.php`)
+  - `NPlusOneQueryGuardTest` (auch in `scripts/test-mariadb.php`; seit Phase 2B inkl. **`delta === 0`-Pruefung fuer `/system/audit-log`** beim Skalieren von 2 auf 8 Eintraege, `<= 8` SQL-Queries)
   - `tests/Functional/Identity/Phase1AWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php`)
   - `tests/Functional/Identity/Phase1B1SecurityWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php`)
   - `tests/Functional/Identity/Phase1B2PasskeyWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php`)
   - `tests/Functional/SharedKernel/Phase2AEncryptionAndRotationWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php` Smoke-Liste; prueft CLI `--dry-run` / `--execute`, Idempotenz, Key-Ring-Rotation `v1:` -> `v2:<keyId8>:` und Blind-Index-Lookup)
+  - `tests/Functional/System/Phase2BAuditLogWorkflowTest.php` (ebenfalls in `scripts/test-mariadb.php` Smoke-Liste; prueft Identity-Event-Verdrahtung, Rollen-Momentaufnahme, Secret-Redaktion, Fail-Closed-Filter inkl. manipuliertem `?include_superadmin=1` und `/system/audit-log`-Workflow)
   - `tests/Unit/Identity/Domain/*` (`AccessPolicyTest`, `Base32CodecTest`, `EffectivePermissionsTest`, `MfaPolicyTest`, `PermissionCatalogTest`, `RecoveryCodeServiceTest`, `RoleIdTest`, `SafeRedirectPathTest`, `TotpGeneratorTest`, `UsernameTest`)
   - `tests/Unit/SharedKernel/Domain/*` (`EmailAddressTest`, `LicensePlateTest`, `MoneyCentsTest`, `PlotNumberTest`, `VoucherCodeTest`)
   - `tests/Unit/SharedKernel/Infrastructure/Crypto/*` (`Aes256GcmSecretEncryptorTest` inkl. Key-Ring/`needsReencryption`, `DoctrineFieldEncryptionListenerTest`, `HmacBlindIndexServiceTest`)
+  - `tests/Unit/System/Domain/*` (`AuditContextRedactorTest`, `AuditLogFilterTest`, `AuditVisibilityPolicyTest`) sowie `tests/Unit/System/Infrastructure/Persistence/Entity/AuditLogEntityTest.php`
   - `tests/Frontend/app-shell.test.ts`, `tests/Frontend/session-idle.test.ts` und `tests/Frontend/passkeys.test.ts`
-  - `accessibility-axe.spec.ts` (Light & Dark WCAG 2.1 AA), `mobile-overflow.spec.ts` (`360px`), `security-mfa-and-idle.spec.ts` (realer TOTP-Login, `/account/security`, Idle-Warndialog + `POST /api/session/keepalive`, `BroadcastChannel`-Multi-Tab-Logout) und `passkeys-webauthn.spec.ts` (realer Chromium-CDP-Virtual-Authenticator `ctap2`/`internal` auf `http://localhost:8089`: Registrierung, Axe-Audit, passwortloser Login direkt zu `/dashboard` ohne `/login/2fa`, Passkey-Step-Up und Loeschung via `#passkey-delete-dialog`).
+  - `accessibility-axe.spec.ts` (Light & Dark WCAG 2.1 AA, inkl. `/system/audit-log`), `mobile-overflow.spec.ts` (`360px`, inkl. `/system/audit-log`), `security-mfa-and-idle.spec.ts` (realer TOTP-Login, `/account/security`, Idle-Warndialog + `POST /api/session/keepalive`, `BroadcastChannel`-Multi-Tab-Logout) und `passkeys-webauthn.spec.ts` (realer Chromium-CDP-Virtual-Authenticator `ctap2`/`internal` auf `http://localhost:8089`: Registrierung, Axe-Audit, passwortloser Login direkt zu `/dashboard` ohne `/login/2fa`, Passkey-Step-Up und Loeschung via `#passkey-delete-dialog`).
 
 ## Hosting & Deployment (Shared Webhosting / VServer)
 

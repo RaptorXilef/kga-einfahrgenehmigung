@@ -1,6 +1,6 @@
 # 03 - Sicherheit, Authentifizierung und Verschluesselung
 
-Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigung** mit Fokus auf den in Phase 1A, 1B-1, 1B-2 und 2A umgesetzten Authentifizierungs-, MFA-, WebAuthn-Passkey-, Key-Ring-Verschluesselungs-, Blind-Index-, Key-Rotations-, Sitzungs-, RBAC-, Header- und Upload-Schutz sowie die verbleibenden Erweiterungen (Phase 2B).
+Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigung** mit Fokus auf den in Phase 1A, 1B-1, 1B-2, 2A und 2B umgesetzten Authentifizierungs-, MFA-, WebAuthn-Passkey-, Key-Ring-Verschluesselungs-, Blind-Index-, Key-Rotations-, Audit-Log-, Sitzungs-, RBAC-, Header- und Upload-Schutz.
 
 ## Passwort-Hashing & Legacy-bcrypt-Upgrade
 
@@ -168,6 +168,49 @@ Alle Klassen unter `src/Identity/Domain/` haben 0 Symfony- und 0 Doctrine-Abhaen
 - Sichtbare Buttons/Links werden ueber `is_granted(...)` sowie `canEdit` / `canDelete` ausgeblendet, sodass keine UI-Elemente auf HTTP 403 fuehren.
 - Vollstaendige Rechtematrix: [Rollen- und Berechtigungsgruppen](../rollen-und-berechtigungsgruppen.md).
 
+## Vereinheitlichtes Audit-Log (Phase 2B)
+
+Alle sicherheits- und verwaltungsrelevanten Ereignisse werden ueber den Cross-Slice-Port `App\Contracts\Audit\AuditLoggerInterface` zentral in `audit_logs` erfasst und ueber `GET /system/audit-log` auswertbar gemacht.
+
+### `AuditContextRedactor` (`src/System/Domain/AuditContextRedactor.php`)
+
+- **Rekursive, case-insensitive Secret-Redaktion:** Jeder String-Schluessel, der eines der Muster in `SENSITIVE_KEY_PATTERNS` enthaelt (`password`, `pass`, `secret`, `token`, `totp`, `recovery`, `credential`, `private_key`, `authorization`, `cookie`, `hash`, `api_key`, `encryption_key`), wird bedingungslos durch `[REDACTED]` ersetzt.
+- **Ressourcen- und Groessengrenzen (DoS-/Speicherschutz):**
+  - `MAX_DEPTH = 6` (tiefere Arrays werden zu `[MAX_DEPTH]`).
+  - `MAX_STRING_LENGTH = 500` (laengere UTF-8-Strings werden abgeschnitten und mit `...` markiert).
+  - `MAX_ITEMS_PER_LEVEL = 50` (ueberschuessige Eintraege werden als `_truncated_items` gezaehlt).
+  - Nicht-endliche Floats werden `null`, `BackedEnum` und `DateTimeInterface` werden sicher serialisiert, nicht-serialisierbare Objekte werden zu `[UNSERIALIZABLE]`.
+
+### `AuditVisibilityPolicy` & `AuditLogFilter` (`src/System/Domain/`)
+
+- **`AuditVisibilityPolicy`:**
+  - `canViewAuditLog(bool $viewerIsSuperadmin, bool $hasViewPermission)` prueft `system.audit.view` bzw. Superadmin.
+  - `canViewSuperadminEvents(bool $viewerIsSuperadmin, bool $hasViewSuperadminPermission)` prueft `SUPERADMIN` bzw. `system.audit.view_superadmin`.
+  - **`resolveIncludeSuperadmin()` (fail-closed):** Superadmin-Ereignisse werden beim Schreiben **immer** mit `is_superadmin_event = true` gespeichert (`AuditEntry::isSuperadminScoped()`), bleiben beim Lesen aber standardmaessig ausgeblendet. Selbst ein manipuliertes `?include_superadmin=1` liefert `false`, solange der Aufrufer weder Superadmin ist noch `system.audit.view_superadmin` besitzt.
+- **`AuditLogFilter`:** Normalisiert `action` (max. 100 Zeichen), `actor_role_id` (max. 64), `q` (max. 100), loest `actor_type` via `AuditActorType::tryFrom()` auf, validiert Kalendertage (`YYYY-MM-DD` inkl. `checkdate()`, tauscht bei `dateFrom > dateTo`), klemmt `perPage` auf `10..100` (Standard `25`) und baut stabile Query-Parameter (`toQueryParameters()`) fuer Paginierungslinks.
+
+### `DoctrineAuditLogger` (`src/System/Infrastructure/Audit/DoctrineAuditLogger.php`)
+
+- Schreibt bewusst per **direktem DBAL `$this->connection->insert('audit_logs', ...)`** (nicht ueber den Doctrine-ORM-`EntityManager::persist()/flush()`).
+- **Vorteil:** Laufende `UnitOfWork`-Operationen der Fach-Controller werden nicht veraendert oder vorzeitig geflusht, und auch fehlgeschlagene Anmelde-/Auth-Flows koennen zuverlaessig protokolliert werden, ohne einen fehlerhaften ORM-Zustand auszuloesen.
+- Redigiert `context` vor dem JSON-Encoding immer via `AuditContextRedactor::redact()`, normalisiert `occurred_at` auf UTC und ermittelt die Client-IP aus dem Eintrag oder ueber `RequestStack::getMainRequest()`.
+
+### Verdrahtete Ereignisquellen (Identity & System)
+
+- **`AuthAuditSubscriber` (`src/Identity/Infrastructure/Security/AuthAuditSubscriber.php`):**
+  - `LoginSuccessEvent` (Prioritaet `-10`): `auth.login.success` (ueberspringt `/login/passkey/verify`, da `PasskeyController` `auth.passkey.login_success` direkt mit Passkey-Zielmetadaten schreibt).
+  - `LoginFailureEvent`: `auth.login.failed` als `AuditActor::anonymous()` (gekuerzter Versuch-Identifier max. 80 Zeichen, **kein** Passwort).
+  - `LogoutEvent`: `auth.logout` (ueber `SecurityUser::toAuditActor()` oder `anonymous`).
+- **7 verdrahtete Identity-Controller:**
+  - `AccountSecurityController`: `account.password.changed`, `account.totp.enabled`, `account.totp.disabled`, `account.recovery_codes.regenerated`.
+  - `PasskeyController`: `auth.passkey.registered`, `auth.passkey.deleted`, `auth.passkey.login_failed`, `auth.passkey.login_success`, `auth.passkey.2fa_success`, `auth.passkey.step_up_success`.
+  - `ProfileController`: `profile.username.changed`, `profile.password.changed`, `profile.avatar.removed`, `profile.avatar.updated`.
+  - `RoleController`: `role.created`, `role.updated`, `role.deleted`.
+  - `StepUpController`: `auth.step_up.success`, `auth.step_up.failed`.
+  - `TwoFactorController`: `auth.2fa.recovery_used`, `auth.2fa.success`, `auth.2fa.failed`.
+  - `UserController`: `user.created`, `user.updated`, `user.activated`, `user.deactivated`, `user.password_reset`, `user.deleted`.
+- **`RotateEncryptionKeyCommand` (`src/System/Infrastructure/Console/RotateEncryptionKeyCommand.php`):** Schreibt bei `--execute` (`$report->executed`) den Eintrag `system.encryption.key_rotated` mit Akteur `AuditActor::systemCron('app:security:rotate-encryption-key')` und den Zaehlern `total`, `rotated`, `already_current`.
+
 ## HTTP-Security-Header, CSP & `no-store`
 
 `App\SharedKernel\Infrastructure\Http\SecurityHeadersSubscriber` (`KernelEvents::RESPONSE`, Prioritaet `-255`) setzt fuer alle Hauptrequests (ausser `/_wdt` und `/_profiler`):
@@ -189,7 +232,7 @@ Alle Klassen unter `src/Identity/Domain/` haben 0 Symfony- und 0 Doctrine-Abhaen
   - `Referrer-Policy: strict-origin-when-cross-origin`
   - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`
 - **`Cache-Control: no-store, private` + `Pragma: no-cache`** fuer sensible Praefixe:
-  - `/login`, `/logout`, `/health`, `/verify`, `/forgot-password`, `/reset-password`, `/admin`, `/account`, **`/api`**, `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`.
+  - `/login`, `/logout`, `/health`, `/verify`, `/forgot-password`, `/reset-password`, `/admin`, `/account`, **`/api`**, `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, **`/system`**.
 
 ## Sichere Raster-Avatar-Verarbeitung (`AvatarStorageService` & `AvatarController`)
 
@@ -207,7 +250,7 @@ Sicherheitspruefungen in `AvatarStorageService::store()`:
 8. **Alte Datei loeschen:** Nach erfolgreichem Speichern wird ein vorhandener Vorgaenger-Avatar entfernt.
 9. **Sichere Auslieferung (`AvatarController`):** `GET /avatars/{scope}/{id}` setzt `Content-Type` (`image/webp` bzw. `image/png`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store, private` und `Content-Disposition: inline`.
 
-## Ausblick (Phase 2B & Folgephasen)
+## Ausblick (Folgephasen)
 
-- **Phase 2B:** Vereinheitlichtes Audit-Log mit Akteur-/Rollen-/Superadmin-Filterflags, Identity-Event-Verdrahtung und `/system/audit-log`-Oberflaeche (Variante A).
 - **Folgephasen (Anti-Bot / Anti-Spam):** Gestaffelter DSGVO-konformer Anti-Bot-/Anti-Spam-/Anti-Fakemail-Layer fuer oeffentliche Formulare.
+- **Folgephasen (Audit-Erweiterungen):** Zukuenftige Fach-Slices (`Permit`, `Voucher`, `Finance`, `Reporting`) nutzen denselben `AuditLoggerInterface`-Port ohne weitere Infrastruktur-Aenderungen.

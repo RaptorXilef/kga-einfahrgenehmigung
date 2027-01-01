@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http\Controller;
 
+use App\Contracts\Audit\AuditEntry;
+use App\Contracts\Audit\AuditLoggerInterface;
 use App\Identity\Domain\AccessPolicy;
 use App\Identity\Domain\IdentityInvariantException;
 use App\Identity\Domain\MfaPolicy;
@@ -30,6 +32,7 @@ final class ProfileController extends AbstractController
         private readonly AvatarStorageService $avatarStorage,
         private readonly SessionIntegritySubscriber $sessionIntegrity,
         private readonly ClockInterface $clock,
+        private readonly AuditLoggerInterface $auditLogger,
     ) {
     }
 
@@ -87,8 +90,20 @@ final class ProfileController extends AbstractController
                 throw new IdentityInvariantException('Dieser Benutzername ist bereits vergeben.');
             }
 
+            $previousUsername = $userEntity->getUsername();
             $userEntity->changeUsername($username->value, $username->normalized, $this->clock->now());
             $this->userRepository->save($userEntity);
+            $this->auditLogger->log(new AuditEntry(
+                action: 'profile.username.changed',
+                actor: $securityUser->toAuditActor(),
+                targetType: 'user',
+                targetId: $userEntity->getId(),
+                context: [
+                    'previous_username' => $previousUsername,
+                    'new_username' => $username->value,
+                ],
+                ipAddress: $request->getClientIp(),
+            ));
             $this->addFlash('success', 'Benutzername wurde erfolgreich aktualisiert.');
         } catch (IdentityInvariantException $e) {
             $this->addFlash('danger', $e->getMessage());
@@ -135,6 +150,15 @@ final class ProfileController extends AbstractController
             $securityUser->applyUpgradedPasswordHash($hashed, false);
             $this->sessionIntegrity->syncSessionFingerprint($request, $hashed);
 
+            $this->auditLogger->log(new AuditEntry(
+                action: 'profile.password.changed',
+                actor: $securityUser->toAuditActor(),
+                targetType: 'user',
+                targetId: $userEntity->getId(),
+                context: [],
+                ipAddress: $request->getClientIp(),
+            ));
+
             $this->addFlash('success', 'Ihr Passwort wurde geaendert. Andere aktive Sitzungen wurden abgemeldet.');
         } catch (IdentityInvariantException $e) {
             $this->addFlash('danger', $e->getMessage());
@@ -158,6 +182,14 @@ final class ProfileController extends AbstractController
             $this->avatarStorage->delete($userEntity->getAvatarPath());
             $userEntity->setAvatarPath(null, $this->clock->now());
             $this->userRepository->save($userEntity);
+            $this->auditLogger->log(new AuditEntry(
+                action: 'profile.avatar.removed',
+                actor: $securityUser->toAuditActor(),
+                targetType: 'user',
+                targetId: $userEntity->getId(),
+                context: [],
+                ipAddress: $request->getClientIp(),
+            ));
             $this->addFlash('success', 'Profilbild wurde entfernt.');
 
             return $this->redirectToRoute('app_profile');
@@ -174,6 +206,14 @@ final class ProfileController extends AbstractController
             $relativePath = $this->avatarStorage->store('user', $file, $userEntity->getAvatarPath());
             $userEntity->setAvatarPath($relativePath, $this->clock->now());
             $this->userRepository->save($userEntity);
+            $this->auditLogger->log(new AuditEntry(
+                action: 'profile.avatar.updated',
+                actor: $securityUser->toAuditActor(),
+                targetType: 'user',
+                targetId: $userEntity->getId(),
+                context: [],
+                ipAddress: $request->getClientIp(),
+            ));
             $this->addFlash('success', 'Profilbild wurde sicher neu kodiert und gespeichert.');
         } catch (IdentityInvariantException $e) {
             $this->addFlash('danger', $e->getMessage());

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http\Controller;
 
+use App\Contracts\Audit\AuditEntry;
+use App\Contracts\Audit\AuditLoggerInterface;
 use App\Identity\Domain\AccessPolicy;
 use App\Identity\Domain\IdentityInvariantException;
 use App\Identity\Domain\PermissionCatalog;
@@ -37,6 +39,7 @@ final class UserController extends AbstractController
         private readonly SessionIntegritySubscriber $sessionIntegrity,
         private readonly StepUpService $stepUpService,
         private readonly ClockInterface $clock,
+        private readonly AuditLoggerInterface $auditLogger,
     ) {
     }
 
@@ -216,8 +219,22 @@ final class UserController extends AbstractController
                 $hashed = $this->passwordHasher->hashPassword(SecurityUser::fromEntity($userEntity), $plainPassword);
                 $userEntity->changePasswordHash($hashed, $mustChangePassword, $now);
                 $this->userRepository->save($userEntity);
+                $this->auditLogger->log(new AuditEntry(
+                    action: 'user.created',
+                    actor: $actor->toAuditActor(),
+                    targetType: 'user',
+                    targetId: $userEntity->getId(),
+                    context: [
+                        'username' => $userEntity->getUsername(),
+                        'role_id' => $role->getId(),
+                        'is_superadmin' => $isSuperadmin,
+                        'is_active' => $isActive,
+                    ],
+                    ipAddress: $request->getClientIp(),
+                ));
                 $this->addFlash('success', sprintf('Benutzerkonto "%s" wurde erstellt.', $userEntity->getUsername()));
             } else {
+                $wasActive = $existingUser->isActive();
                 $existingUser->updateAccount(
                     username: $username->value,
                     usernameNormalized: $username->normalized,
@@ -230,6 +247,29 @@ final class UserController extends AbstractController
                     now: $now,
                 );
                 $this->userRepository->save($existingUser);
+                $this->auditLogger->log(new AuditEntry(
+                    action: 'user.updated',
+                    actor: $actor->toAuditActor(),
+                    targetType: 'user',
+                    targetId: $existingUser->getId(),
+                    context: [
+                        'username' => $existingUser->getUsername(),
+                        'role_id' => $role->getId(),
+                        'is_superadmin' => $isSuperadmin,
+                        'is_active' => $isActive,
+                    ],
+                    ipAddress: $request->getClientIp(),
+                ));
+                if ($wasActive !== $isActive) {
+                    $this->auditLogger->log(new AuditEntry(
+                        action: $isActive ? 'user.activated' : 'user.deactivated',
+                        actor: $actor->toAuditActor(),
+                        targetType: 'user',
+                        targetId: $existingUser->getId(),
+                        context: ['username' => $existingUser->getUsername()],
+                        ipAddress: $request->getClientIp(),
+                    ));
+                }
                 $this->addFlash('success', sprintf('Benutzerkonto "%s" wurde aktualisiert.', $existingUser->getUsername()));
             }
         } catch (IdentityInvariantException $e) {
@@ -279,6 +319,18 @@ final class UserController extends AbstractController
                 $actor->applyUpgradedPasswordHash($hashed, $mustChangePassword);
                 $this->sessionIntegrity->syncSessionFingerprint($request, $hashed);
             }
+
+            $this->auditLogger->log(new AuditEntry(
+                action: 'user.password_reset',
+                actor: $actor->toAuditActor(),
+                targetType: 'user',
+                targetId: $target->getId(),
+                context: [
+                    'username' => $target->getUsername(),
+                    'must_change_password' => $mustChangePassword,
+                ],
+                ipAddress: $request->getClientIp(),
+            ));
 
             $this->addFlash('success', sprintf('Passwort fuer "%s" wurde neu gesetzt.', $target->getUsername()));
         } catch (IdentityInvariantException $e) {
@@ -376,9 +428,18 @@ final class UserController extends AbstractController
                 activeSuperadminCount: $activeSuperadminCount,
             );
 
+            $targetId = $target->getId();
             $username = $target->getUsername();
             $this->avatarStorage->delete($target->getAvatarPath());
             $this->userRepository->remove($target);
+            $this->auditLogger->log(new AuditEntry(
+                action: 'user.deleted',
+                actor: $actor->toAuditActor(),
+                targetType: 'user',
+                targetId: $targetId,
+                context: ['username' => $username],
+                ipAddress: $request->getClientIp(),
+            ));
             $this->addFlash('success', sprintf('Benutzerkonto "%s" wurde geloescht.', $username));
         } catch (IdentityInvariantException $e) {
             $this->addFlash('danger', $e->getMessage());

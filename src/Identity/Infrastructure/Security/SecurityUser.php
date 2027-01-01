@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Security;
 
+use App\Contracts\Audit\AuditActor;
 use App\Identity\Domain\EffectivePermissions;
 use App\Identity\Domain\MfaPolicy;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
@@ -141,6 +142,17 @@ final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInte
     public function hasActiveMfa(): bool
     {
         return MfaPolicy::hasActiveMfa($this->totpEnabled, $this->passkeyCount);
+    }
+
+    public function toAuditActor(): AuditActor
+    {
+        return AuditActor::staff(
+            userId: $this->id,
+            username: $this->username,
+            roleId: $this->roleId,
+            roleName: $this->roleName,
+            isSuperadmin: $this->isSuperadmin,
+        );
     }
 
     public function getUserIdentifier(): string

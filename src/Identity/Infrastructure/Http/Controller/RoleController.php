@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http\Controller;
 
+use App\Contracts\Audit\AuditEntry;
+use App\Contracts\Audit\AuditLoggerInterface;
 use App\Identity\Domain\AccessPolicy;
 use App\Identity\Domain\IdentityInvariantException;
 use App\Identity\Domain\PermissionCatalog;
@@ -30,6 +32,7 @@ final class RoleController extends AbstractController
         private readonly AvatarStorageService $avatarStorage,
         private readonly StepUpService $stepUpService,
         private readonly ClockInterface $clock,
+        private readonly AuditLoggerInterface $auditLogger,
     ) {
     }
 
@@ -155,10 +158,32 @@ final class RoleController extends AbstractController
                     now: $now,
                 );
                 $this->roleRepository->save($roleEntity);
+                $this->auditLogger->log(new AuditEntry(
+                    action: 'role.created',
+                    actor: $actor->toAuditActor(),
+                    targetType: 'role',
+                    targetId: $roleEntity->getId(),
+                    context: [
+                        'name' => $roleEntity->getName(),
+                        'permissions_count' => count($cleanPermissions),
+                    ],
+                    ipAddress: $request->getClientIp(),
+                ));
                 $this->addFlash('success', sprintf('Rolle "%s" wurde erstellt.', $roleEntity->getName()));
             } else {
                 $existingRole->updateDetails($name, $normalizedDescription, $cleanPermissions, $now);
                 $this->roleRepository->save($existingRole);
+                $this->auditLogger->log(new AuditEntry(
+                    action: 'role.updated',
+                    actor: $actor->toAuditActor(),
+                    targetType: 'role',
+                    targetId: $existingRole->getId(),
+                    context: [
+                        'name' => $existingRole->getName(),
+                        'permissions_count' => count($cleanPermissions),
+                    ],
+                    ipAddress: $request->getClientIp(),
+                ));
                 $this->addFlash('success', sprintf('Rolle "%s" wurde aktualisiert.', $existingRole->getName()));
             }
         } catch (IdentityInvariantException $e) {
@@ -242,9 +267,18 @@ final class RoleController extends AbstractController
                 rolePermissions: $role->getPermissions(),
             );
 
+            $roleId = $role->getId();
             $roleName = $role->getName();
             $this->avatarStorage->delete($role->getAvatarPath());
             $this->roleRepository->remove($role);
+            $this->auditLogger->log(new AuditEntry(
+                action: 'role.deleted',
+                actor: $actor->toAuditActor(),
+                targetType: 'role',
+                targetId: $roleId,
+                context: ['name' => $roleName],
+                ipAddress: $request->getClientIp(),
+            ));
             $this->addFlash('success', sprintf('Rolle "%s" wurde geloescht.', $roleName));
         } catch (IdentityInvariantException $e) {
             $this->addFlash('danger', $e->getMessage());

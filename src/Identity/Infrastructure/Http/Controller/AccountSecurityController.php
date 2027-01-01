@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http\Controller;
 
+use App\Contracts\Audit\AuditEntry;
+use App\Contracts\Audit\AuditLoggerInterface;
 use App\Contracts\Crypto\SecretEncryptorInterface;
 use App\Identity\Domain\AccessPolicy;
 use App\Identity\Domain\IdentityInvariantException;
@@ -40,6 +42,7 @@ final class AccountSecurityController extends AbstractController
         private readonly SessionIntegritySubscriber $sessionIntegrity,
         private readonly StepUpService $stepUpService,
         private readonly ClockInterface $clock,
+        private readonly AuditLoggerInterface $auditLogger,
         #[Autowire(param: 'app.recovery_code_bcrypt_cost')]
         private readonly int $recoveryCodeBcryptCost = RecoveryCodeService::DEFAULT_BCRYPT_COST,
         #[Autowire(param: 'app.timezone')]
@@ -151,6 +154,15 @@ final class AccountSecurityController extends AbstractController
             $securityUser->applyUpgradedPasswordHash($hashed, false);
             $this->sessionIntegrity->syncSessionFingerprint($request, $hashed);
 
+            $this->auditLogger->log(new AuditEntry(
+                action: 'account.password.changed',
+                actor: $securityUser->toAuditActor(),
+                targetType: 'user',
+                targetId: $userEntity->getId(),
+                context: [],
+                ipAddress: $request->getClientIp(),
+            ));
+
             $this->addFlash('success', 'Ihr Passwort wurde geaendert. Andere aktive Sitzungen wurden abgemeldet.');
         } catch (IdentityInvariantException $e) {
             $this->addFlash('danger', $e->getMessage());
@@ -242,6 +254,15 @@ final class AccountSecurityController extends AbstractController
         $session->set(self::SESSION_FRESH_RECOVERY_CODES_KEY, $plainRecoveryCodes);
         $this->sessionIntegrity->markMfaVerified($request);
 
+        $this->auditLogger->log(new AuditEntry(
+            action: 'account.totp.enabled',
+            actor: $securityUser->toAuditActor(),
+            targetType: 'user',
+            targetId: $userEntity->getId(),
+            context: ['codes_generated' => count($plainRecoveryCodes)],
+            ipAddress: $request->getClientIp(),
+        ));
+
         $this->addFlash('success', 'Die Authenticator-App wurde aktiviert. Bitte speichern oder drucken Sie die einmalig angezeigten Notfall-Codes sicher ab.');
 
         return $this->redirectToRoute('app_account_security');
@@ -279,6 +300,15 @@ final class AccountSecurityController extends AbstractController
         $userEntity->disableTotp($this->clock->now());
         $this->userRepository->save($userEntity);
 
+        $this->auditLogger->log(new AuditEntry(
+            action: 'account.totp.disabled',
+            actor: $securityUser->toAuditActor(),
+            targetType: 'user',
+            targetId: $userEntity->getId(),
+            context: [],
+            ipAddress: $request->getClientIp(),
+        ));
+
         $this->addFlash('success', 'Die Authenticator-App und zugehoerige Notfall-Codes wurden deaktiviert.');
 
         return $this->redirectToRoute('app_account_security');
@@ -314,6 +344,15 @@ final class AccountSecurityController extends AbstractController
         if ($request->hasSession()) {
             $request->getSession()->set(self::SESSION_FRESH_RECOVERY_CODES_KEY, $plainCodes);
         }
+
+        $this->auditLogger->log(new AuditEntry(
+            action: 'account.recovery_codes.regenerated',
+            actor: $securityUser->toAuditActor(),
+            targetType: 'user',
+            targetId: $userEntity->getId(),
+            context: ['codes_generated' => count($plainCodes)],
+            ipAddress: $request->getClientIp(),
+        ));
 
         $this->addFlash('success', 'Neue Notfall-Codes wurden erzeugt. Alle bisherigen Notfall-Codes sind ab sofort ungueltig.');
 

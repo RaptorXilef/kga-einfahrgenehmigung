@@ -32,6 +32,11 @@ deptrac:
         - type: directory
           value: src/Finance/Domain/.*
 
+    - name: SystemDomain
+      collectors:
+        - type: directory
+          value: src/System/Domain/.*
+
     # Global shared layers
     - name: SharedKernel
       collectors:
@@ -96,8 +101,13 @@ deptrac:
 
     - name: System
       collectors:
-        - type: directory
-          value: src/System/.*
+        - type: bool
+          must:
+            - type: directory
+              value: src/System/.*
+          must_not:
+            - type: directory
+              value: src/System/Domain/.*
 
     # Application bootstrap
     - name: Bootstrap
@@ -146,6 +156,11 @@ deptrac:
       - Vendor
 
     FinanceDomain:
+      - SharedKernelDomain
+      - Contracts
+      - Vendor
+
+    SystemDomain:
       - SharedKernelDomain
       - Contracts
       - Vendor
@@ -210,6 +225,7 @@ deptrac:
       - Vendor
 
     System:
+      - SystemDomain
       - SharedKernelDomain
       - SharedKernel
       - Contracts
