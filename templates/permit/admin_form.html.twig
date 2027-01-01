@@ -1,0 +1,311 @@
+{% extends 'layout/app.html.twig' %}
+
+{% set is_edit = mode == 'edit' and permit is not null %}
+{% block title %}{{ is_edit ? 'Genehmigung bearbeiten' : 'Neue Genehmigung anlegen' }} - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}{{ is_edit ? 'Bearbeiten' : 'Neu anlegen' }}{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">
+        {{ is_edit ? ('Genehmigung ' ~ permit.code ~ ' bearbeiten') : 'Neue Genehmigung manuell anlegen' }}
+      </h1>
+      <p class="page-subtitle">
+        {{ is_edit
+          ? 'Aktualisieren Sie Fahrzeug-, Parzellen- oder Kontaktdaten. Verschluesselte Suchindizes werden automatisch aktualisiert.'
+          : 'Interne Ausstellung ueber alle 10 Vorlagen ohne oeffentliche Anti-Bot- oder Double-Opt-In-Huerden.' }}
+      </p>
+    </div>
+
+    <a
+      href="{{ is_edit ? path('app_permits_show', {id: permit.id}) : path('app_permits_index') }}"
+      class="btn btn-secondary"
+    >
+      Abbrechen
+    </a>
+  </header>
+
+  {% if errors is not empty %}
+    <div class="flash-banner flash-danger section-gap" role="alert">
+      <div class="stack-compact">
+        <p class="flash-text"><strong>Bitte pruefen Sie Ihre Angaben:</strong></p>
+        <ul class="error-list">
+          {% for error in errors %}
+            <li>{{ error }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  {% endif %}
+
+  <form
+    method="post"
+    action="{{ is_edit ? path('app_permits_edit', {id: permit.id}) : path('app_permits_create') }}"
+    class="card permit-apply-card stack-form"
+    data-permit-apply-form
+    novalidate
+  >
+    <input type="hidden" name="_token" value="{{ csrf_token(csrf_token_id) }}">
+
+    <fieldset class="form-section">
+      <legend class="form-section-title">1. Vorlage, Fahrzeug und Zeitraum</legend>
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label for="admin-permit-template" class="form-label">Genehmigungsvorlage</label>
+          <select
+            id="admin-permit-template"
+            name="template_key"
+            class="form-input"
+            data-template-select
+            required
+          >
+            {% for template in templates %}
+              <option
+                value="{{ template.key }}"
+                data-is-custom="{{ template.isCustomDuration ? 'true' : 'false' }}"
+                {% if form_data.template_key == template.key %}selected{% endif %}
+              >
+                {{ template.label }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="admin-permit-vehicle-type" class="form-label">Fahrzeugtyp</label>
+          <select
+            id="admin-permit-vehicle-type"
+            name="vehicle_type"
+            class="form-input"
+            data-vehicle-type-select
+            required
+          >
+            {% for vehicle in vehicle_types %}
+              <option
+                value="{{ vehicle.value }}"
+                data-shows-company="{{ vehicle.showsCompany ? 'true' : 'false' }}"
+                data-requires-plate="{{ vehicle.requiresLicensePlate ? 'true' : 'false' }}"
+                {% if form_data.vehicle_type == vehicle.value %}selected{% endif %}
+              >
+                {{ vehicle.label }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label for="admin-permit-valid-from" class="form-label">Gueltig ab</label>
+          <input
+            id="admin-permit-valid-from"
+            name="valid_from"
+            type="date"
+            value="{{ form_data.valid_from }}"
+            class="form-input tabular-nums"
+            data-valid-from-input
+            required
+          >
+        </div>
+
+        <div
+          class="form-field"
+          data-custom-end-field
+          {% if not selected_is_custom %}hidden{% endif %}
+        >
+          <label for="admin-permit-valid-until" class="form-label">Gueltig bis (einschl.)</label>
+          <input
+            id="admin-permit-valid-until"
+            name="valid_until"
+            type="date"
+            value="{{ form_data.valid_until }}"
+            class="form-input tabular-nums"
+            data-valid-until-input
+            {% if not selected_is_custom %}disabled{% endif %}
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="admin-permit-purpose" class="form-label">Einfahrtzweck</label>
+          <select id="admin-permit-purpose" name="purpose" class="form-input" required>
+            {% for key, label in purposes %}
+              <option value="{{ key }}"{% if form_data.purpose == key %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset class="form-section">
+      <legend class="form-section-title">2. Fahrzeug- und Parzellendaten</legend>
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label for="admin-permit-plot" class="form-label">Parzellennummer</label>
+          <input
+            id="admin-permit-plot"
+            name="plot_number"
+            type="text"
+            value="{{ form_data.plot_number }}"
+            class="form-input"
+            placeholder="z. B. 42 oder 42a"
+            maxlength="16"
+            aria-describedby="admin-permit-plot-hint"
+            required
+          >
+          <p id="admin-permit-plot-hint" class="form-hint">Gueltige Nummern bis Parzelle {{ max_plot_number }}.</p>
+        </div>
+
+        <div class="form-field">
+          <label for="admin-permit-plate" class="form-label">
+            Kfz-Kennzeichen
+            <span class="form-label-note" data-plate-requirement-label>
+              {{ selected_requires_plate ? '(Pflichtfeld)' : '(Optional)' }}
+            </span>
+          </label>
+          <input
+            id="admin-permit-plate"
+            name="license_plate"
+            type="text"
+            value="{{ form_data.license_plate }}"
+            class="form-input"
+            placeholder="z. B. B-AB 1234"
+            maxlength="20"
+            aria-describedby="admin-permit-plate-hint"
+            data-license-plate-input
+            {% if selected_requires_plate %}required{% endif %}
+          >
+          <p id="admin-permit-plate-hint" class="form-hint" data-plate-hint>
+            {% if selected_requires_plate %}
+              Fuer Privat-PKW erforderlich.
+            {% else %}
+              Optional fuer Lieferanten, Firmenfahrzeuge oder Car-Sharing.
+            {% endif %}
+          </p>
+        </div>
+      </div>
+
+      <div
+        class="form-field"
+        data-company-field
+        {% if not selected_shows_company %}hidden{% endif %}
+      >
+        <label for="admin-permit-company" class="form-label">Firma / Lieferant / Anbieter (optional)</label>
+        <input
+          id="admin-permit-company"
+          name="company"
+          type="text"
+          value="{{ form_data.company }}"
+          class="form-input"
+          maxlength="120"
+          data-company-input
+          {% if not selected_shows_company %}disabled{% endif %}
+        >
+      </div>
+    </fieldset>
+
+    <fieldset class="form-section">
+      <legend class="form-section-title">3. Inhaber, Gebuehr und interne Hinweise</legend>
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label for="admin-permit-first-name" class="form-label">Vorname</label>
+          <input
+            id="admin-permit-first-name"
+            name="first_name"
+            type="text"
+            value="{{ form_data.first_name }}"
+            class="form-input"
+            maxlength="80"
+            required
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="admin-permit-last-name" class="form-label">Nachname</label>
+          <input
+            id="admin-permit-last-name"
+            name="last_name"
+            type="text"
+            value="{{ form_data.last_name }}"
+            class="form-input"
+            maxlength="80"
+            required
+          >
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label for="admin-permit-email" class="form-label">E-Mail-Adresse (optional)</label>
+          <input
+            id="admin-permit-email"
+            name="email"
+            type="email"
+            value="{{ form_data.email }}"
+            class="form-input"
+            maxlength="180"
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="admin-permit-phone" class="form-label">Telefonnummer (optional)</label>
+          <input
+            id="admin-permit-phone"
+            name="phone"
+            type="tel"
+            value="{{ form_data.phone }}"
+            class="form-input"
+            maxlength="40"
+          >
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label for="admin-permit-price" class="form-label">Gebuehr in EUR (leer = Vorlagenpreis)</label>
+          <input
+            id="admin-permit-price"
+            name="price_euro"
+            type="text"
+            value="{{ form_data.price_euro }}"
+            class="form-input tabular-nums"
+            placeholder="z. B. 10,00"
+            maxlength="20"
+          >
+        </div>
+
+        {% if not is_edit %}
+          <div class="form-field">
+            <label for="admin-permit-payment-status" class="form-label">Anfangs-Zahlungsstatus</label>
+            <select id="admin-permit-payment-status" name="initial_payment_status" class="form-input">
+              <option value="auto"{% if form_data.initial_payment_status == 'auto' %} selected{% endif %}>Automatisch (Kostenfrei bei 0 EUR, sonst Offen)</option>
+              <option value="paid"{% if form_data.initial_payment_status == 'paid' %} selected{% endif %}>Sofort bezahlt (z. B. Barzahlung)</option>
+              <option value="unpaid"{% if form_data.initial_payment_status == 'unpaid' %} selected{% endif %}>Offen</option>
+              <option value="waived"{% if form_data.initial_payment_status == 'waived' %} selected{% endif %}>Erlassen</option>
+              <option value="free"{% if form_data.initial_payment_status == 'free' %} selected{% endif %}>Kostenfrei</option>
+            </select>
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="form-field">
+        <label for="admin-permit-comment" class="form-label">Interner Hinweis (optional)</label>
+        <textarea
+          id="admin-permit-comment"
+          name="internal_comment"
+          rows="3"
+          class="form-input"
+          maxlength="1000"
+        >{{ form_data.internal_comment }}</textarea>
+      </div>
+    </fieldset>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">
+        {{ is_edit ? 'Aenderungen speichern' : 'Genehmigung anlegen' }}
+      </button>
+    </div>
+  </form>
+{% endblock %}

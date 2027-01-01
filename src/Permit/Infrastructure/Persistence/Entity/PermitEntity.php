@@ -384,10 +384,20 @@ class PermitEntity
         $this->updatedAt = $utcAt;
     }
 
+    public function markUnpaid(\DateTimeImmutable $at): void
+    {
+        $utcAt = $at->setTimezone(new \DateTimeZone('UTC'));
+        $this->paymentStatus = PermitPaymentStatus::UNPAID->value;
+        $this->paidAt = null;
+        $this->updatedAt = $utcAt;
+    }
+
     public function waivePayment(\DateTimeImmutable $at): void
     {
+        $utcAt = $at->setTimezone(new \DateTimeZone('UTC'));
         $this->paymentStatus = PermitPaymentStatus::WAIVED->value;
-        $this->updatedAt = $at->setTimezone(new \DateTimeZone('UTC'));
+        $this->paidAt = null;
+        $this->updatedAt = $utcAt;
     }
 
     public function cancel(\DateTimeImmutable $at): void
@@ -422,6 +432,46 @@ class PermitEntity
         ?string $internalComment,
         \DateTimeImmutable $at,
     ): void {
+        $this->firstName = $firstName;
+        $this->lastName = $lastName;
+        $this->email = $email;
+        $this->emailBlindIndex = $emailBlindIndex;
+        $this->phone = $phone;
+        $this->company = $company;
+        $this->licensePlate = $licensePlate;
+        $this->licensePlateBlindIndex = $licensePlateBlindIndex;
+        $this->plotNumber = $plotNumber;
+        $this->internalComment = $internalComment;
+        $this->updatedAt = $at->setTimezone(new \DateTimeZone('UTC'));
+    }
+
+    public function updateAdminDetails(
+        string $templateKey,
+        VehicleType $vehicleType,
+        string $purpose,
+        \DateTimeImmutable $validFrom,
+        \DateTimeImmutable $validUntil,
+        int $priceCents,
+        ?string $firstName,
+        ?string $lastName,
+        ?string $email,
+        ?string $emailBlindIndex,
+        ?string $phone,
+        ?string $company,
+        ?string $licensePlate,
+        ?string $licensePlateBlindIndex,
+        ?string $plotNumber,
+        ?string $internalComment,
+        \DateTimeImmutable $at,
+    ): void {
+        $berlinTz = AppTimezone::default();
+
+        $this->templateKey = $templateKey;
+        $this->vehicleType = $vehicleType->value;
+        $this->purpose = trim($purpose) !== '' ? trim($purpose) : 'Privat';
+        $this->validFrom = new \DateTimeImmutable($validFrom->setTimezone($berlinTz)->format('Y-m-d').' 00:00:00', $berlinTz);
+        $this->validUntil = new \DateTimeImmutable($validUntil->setTimezone($berlinTz)->format('Y-m-d').' 00:00:00', $berlinTz);
+        $this->priceCents = $priceCents;
         $this->firstName = $firstName;
         $this->lastName = $lastName;
         $this->email = $email;

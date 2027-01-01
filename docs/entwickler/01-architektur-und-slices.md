@@ -82,6 +82,14 @@ Um `Permit` und `Reporting` gemaess `deptrac.yaml` strikt zu entkoppeln (**0 dir
 - **`PermitPdfDataBuilder` (`src/Permit/Application/`):** Erzeugt das DTO innerhalb des `Permit`-Slices aus `PermitEntity`, `PermitTemplateCatalog`, `OpeningHoursAndHolidayResolver` und `OpeningHoursDisplayFormatter`, ohne `Reporting` zu kennen.
 - **Isolierter Twig-Namespace `@ReportingPdf` (`config/packages/twig.yaml`):** Zeigt explizit auf `%kernel.project_dir%/src/Reporting/Infrastructure/Pdf` (bewusst **ausserhalb** von `templates/`). Dadurch bleiben Dompdf-Templates (`permit-a4.html.twig`) und das reine CSS-2.1-Stylesheet (`pdf-document.css`) raeumlich und konzeptionell strikt von den strikten CSP-Web-Templates getrennt.
 
+## Cross-Slice-Ports fuer Admin-Genehmigungsverwaltung & Dashboard (Phase 3C)
+
+Um `Permit` und `Identity` trotz Admin-Workflows, Audit-Akteur-Aufloesung, Dashboard-Kennzahlen und Step-Up-Pflicht weiter bei **0 Deptrac-Verstoessen** vollstaendig zu entkoppeln, wurden drei neue schlanke Ports/Implementierungen ergaenzt (`config/services.yaml`):
+
+- **`CurrentAuditActorProviderInterface` (`src/Contracts/Audit/CurrentAuditActorProviderInterface.php`):** Definiert `currentActor(): AuditActor`. Implementiert durch `SecurityAuditActorProvider` (`src/Identity/Infrastructure/Security/SecurityAuditActorProvider.php`), das den aktuellen `SecurityUser` auf `AuditActor` (oder `AuditActor::anonymous()`) abbildet.
+- **`PermitDashboardStatsDto` & `PermitDashboardStatsProviderInterface` (`src/Contracts/Permit/`):** Unveraenderliches DTO (`activeToday`, `unpaidCount`, `suspendedCount`, `totalActive`) und Provider-Interface (`getSummary(): PermitDashboardStatsDto`). Implementiert durch `PermitDashboardStatsProvider` (`src/Permit/Infrastructure/Persistence/PermitDashboardStatsProvider.php`) auf Basis einer einzigen SQL-Aggregatabfrage (`PermitRepository::getDashboardSummary()`). `DashboardController` ruft den Provider ausschliesslich bei `isGranted(PermissionCatalog::PERMITS_VIEW)` auf.
+- **`StepUpGuardInterface` (`src/SharedKernel/Infrastructure/Security/StepUpGuardInterface.php`):** Definiert `isVerified(Request): bool` und `requireOrRedirect(Request, string $returnTo): ?RedirectResponse`. `StepUpService` (`src/Identity/Infrastructure/Security/StepUpService.php`) implementiert dieses Interface, sodass `AdminPermitController` Step-Up ohne direkte Abhaengigkeit auf `Identity` erzwingen kann.
+
 ## Architektur-Grenzen (`deptrac.yaml`)
 
 `deptrac.yaml` erzwingt die Schichtung automatisch in `composer check-fast`, `composer check-all` und `composer verify-phase` (**0 Verstoesse**):

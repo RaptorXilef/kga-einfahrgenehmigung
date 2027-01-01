@@ -1,0 +1,201 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Kennzeichen &amp; Parzelle Schnellsuche - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}Schnellsuche{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Schnellsuche: Kennzeichen &lt;-&gt; Parzelle</h1>
+      <p class="page-subtitle">
+        Bidirektionale Sofortsuche ueber verschluesselte Kennzeichen-Suchindizes und Parzellennummern ohne Daten in der URL.
+      </p>
+    </div>
+
+    <div class="filter-actions">
+      <a href="{{ path('app_permits_index') }}" class="btn btn-secondary">Alle Genehmigungen</a>
+      {% if can_create %}
+        <a href="{{ path('app_permits_create') }}" class="btn btn-primary">Neu anlegen</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <section class="card quick-lookup-card section-gap" aria-label="Schnellsuche ausfuehren">
+    <form method="post" action="{{ path('app_permits_lookup_submit') }}" class="filter-bar" data-permit-lookup-form>
+      <input type="hidden" name="_token" value="{{ csrf_token('permit_lookup') }}">
+
+      <div class="form-field">
+        <label for="lookup-mode" class="form-label">Suchrichtung</label>
+        <select id="lookup-mode" name="mode" class="form-input">
+          <option value="auto"{% if mode == 'auto' %} selected{% endif %}>Automatisch erkennen</option>
+          <option value="plate"{% if mode == 'plate' %} selected{% endif %}>Kennzeichen -&gt; Parzelle</option>
+          <option value="plot"{% if mode == 'plot' %} selected{% endif %}>Parzelle -&gt; Kennzeichen</option>
+          <option value="code"{% if mode == 'code' %} selected{% endif %}>Genehmigungscode</option>
+        </select>
+      </div>
+
+      <div class="form-field filter-field-grow">
+        <label for="lookup-query" class="form-label">Suchbegriff</label>
+        <input
+          id="lookup-query"
+          name="query"
+          type="text"
+          value="{{ query }}"
+          class="form-input"
+          placeholder="z. B. bab1234, B-AB 1234, 42, 0042 oder ZM-..."
+          maxlength="60"
+          autocomplete="off"
+          required
+        >
+      </div>
+
+      <div class="filter-actions">
+        <button type="submit" class="btn btn-primary">Suchen</button>
+        {% if result is not null %}
+          <a href="{{ path('app_permits_lookup') }}" class="btn btn-secondary">Leeren</a>
+        {% endif %}
+      </div>
+    </form>
+  </section>
+
+  {% if result is not null %}
+    {% if result.validationError is not null %}
+      <div class="flash-banner flash-warning section-gap" role="alert">
+        <p class="flash-text">{{ result.validationError }}</p>
+      </div>
+    {% else %}
+      <section class="card stack-form section-gap" aria-live="polite" aria-labelledby="lookup-results-heading">
+        <div class="card-title-row">
+          <div>
+            <h2 id="lookup-results-heading" class="card-title">
+              {% if result.resolvedDirection == 'plate' %}
+                Kennzeichen -&gt; Parzelle: {{ result.normalizedLabel }}
+              {% elseif result.resolvedDirection == 'plot' %}
+                Parzelle -&gt; Kennzeichen: {{ result.normalizedLabel }}
+              {% else %}
+                Genehmigungscode: {{ result.normalizedLabel }}
+              {% endif %}
+            </h2>
+            <p class="card-text tabular-nums">
+              {{ result.matches|length }} Treffer (nach aktueller Relevanz sortiert)
+            </p>
+          </div>
+          <span class="badge badge-info">
+            {% if result.resolvedDirection == 'plate' %}
+              Kennzeichen-Index
+            {% elseif result.resolvedDirection == 'plot' %}
+              Parzellen-Suche
+            {% else %}
+              Code-Suche
+            {% endif %}
+          </span>
+        </div>
+
+        {% if result.resolvedDirection == 'plate' and result.linkedPlots is not empty %}
+          <div class="stack-compact">
+            <p class="form-label">Zugeordnete Parzellen</p>
+            <div class="lookup-chip-list">
+              {% for plot in result.linkedPlots %}
+                <span class="badge badge-info">Parzelle {{ plot }}</span>
+              {% endfor %}
+            </div>
+          </div>
+        {% elseif result.resolvedDirection == 'plot' and result.linkedPlates is not empty %}
+          <div class="stack-compact">
+            <p class="form-label">Zugeordnete Fahrzeuge / Kennzeichen</p>
+            <div class="lookup-chip-list">
+              {% for plate in result.linkedPlates %}
+                <span class="badge {{ plate == 'Wechselndes Fahrzeug' ? 'badge-neutral' : 'badge-info' }}">{{ plate }}</span>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+
+        {% if result.matches is empty %}
+          <p class="empty-state">
+            Keine Genehmigungen fuer "{{ result.normalizedLabel ?? result.rawQuery }}" gefunden.
+          </p>
+        {% else %}
+          <div class="table-wrap">
+            <table class="responsive-table data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Aktueller Status</th>
+                  <th scope="col">Code</th>
+                  <th scope="col">Parzelle</th>
+                  <th scope="col">Kennzeichen / Fahrzeug</th>
+                  <th scope="col">Zeitraum</th>
+                  <th scope="col">Inhaber</th>
+                  <th scope="col">Zahlung</th>
+                  <th scope="col">Aktionen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for match in result.matches %}
+                  {% set permit = match.permit %}
+                  {% set check_status = match.checkResult.status.value %}
+                  {% set status_badge = check_status == 'valid'
+                    ? 'badge-success'
+                    : (check_status in ['rest_time', 'future', 'unpaid'] ? 'badge-warning' : 'badge-danger') %}
+                  {% set payment_badge = permit.paymentStatus.isSettled ? 'badge-success' : 'badge-warning' %}
+
+                  <tr>
+                    <td data-label="Aktueller Status">
+                      <span class="badge {{ status_badge }}">{{ match.checkResult.status.label }}</span>
+                    </td>
+                    <td data-label="Code" class="tabular-nums">
+                      <a href="{{ path('app_permits_show', {id: permit.id}) }}" class="summary-link">{{ permit.code }}</a>
+                    </td>
+                    <td data-label="Parzelle" class="tabular-nums">
+                      {{ permit.plotNumber ?? '-' }}
+                    </td>
+                    <td data-label="Kennzeichen / Fahrzeug">
+                      <div class="audit-actor-cell">
+                        <span class="audit-actor-name">{{ match.licensePlateDisplay }}</span>
+                        <span class="form-hint">{{ permit.vehicleType.label }}</span>
+                      </div>
+                    </td>
+                    <td data-label="Zeitraum" class="tabular-nums">
+                      {{ permit.validFrom|date('d.m.Y', app_timezone) }} - {{ permit.validUntil|date('d.m.Y', app_timezone) }}
+                    </td>
+                    <td data-label="Inhaber">
+                      <div class="audit-actor-cell">
+                        <span>{{ permit.isAnonymized ? 'Anonymisiert' : (permit.fullName ?? '-') }}</span>
+                        {% if permit.company is not null %}
+                          <span class="form-hint">{{ permit.company }}</span>
+                        {% endif %}
+                        {% if masked_emails[permit.id] is defined and masked_emails[permit.id] is not null %}
+                          <span class="form-hint">{{ masked_emails[permit.id] }}</span>
+                        {% endif %}
+                      </div>
+                    </td>
+                    <td data-label="Zahlung">
+                      <span class="badge {{ payment_badge }}">{{ permit.paymentStatus.label }}</span>
+                    </td>
+                    <td data-label="Aktionen">
+                      <div class="filter-actions">
+                        <a href="{{ path('app_permits_show', {id: permit.id}) }}" class="btn btn-secondary btn-sm">Details</a>
+                        {% if can_print %}
+                          <a href="{{ path('app_permits_pdf', {id: permit.id}) }}" class="btn btn-secondary btn-sm">PDF</a>
+                        {% endif %}
+                      </div>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+      </section>
+    {% endif %}
+  {% else %}
+    <section class="card notice-card" aria-label="Hinweise zur Schnellsuche">
+      <h2 class="card-title">So funktioniert die Schnellsuche</h2>
+      <ul class="info-list">
+        <li><strong>Kennzeichen -&gt; Parzelle:</strong> Geben Sie ein beliebig formatiertes Kennzeichen ein (z. B. <code>bab1234</code>, <code>B-AB 1234</code> oder <code>BAR-AB 123E</code>).</li>
+        <li><strong>Parzelle -&gt; Kennzeichen:</strong> Geben Sie eine Parzellennummer ein (z. B. <code>42</code>, <code>0042</code> oder <code>12a</code>), um alle zugeordneten Fahrzeuge inklusive wechselnder LKW-/Sharing-Genehmigungen zu sehen.</li>
+        <li><strong>Genehmigungscode:</strong> Ein direkter Code (z. B. <code>ZM-ABCD2345</code>) oeffnet sofort die passende Genehmigung.</li>
+      </ul>
+    </section>
+  {% endif %}
+{% endblock %}

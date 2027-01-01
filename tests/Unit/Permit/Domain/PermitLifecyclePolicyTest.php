@@ -39,6 +39,9 @@ final class PermitLifecyclePolicyTest extends TestCase
         $this->policy->assertCanUnsuspend(PermitLifecycleState::ACTIVE, true, false);
         $this->policy->assertCanMarkPaid(PermitLifecycleState::ACTIVE, PermitPaymentStatus::UNPAID, false);
         $this->policy->assertCanMarkPaid(PermitLifecycleState::ARCHIVED, PermitPaymentStatus::UNPAID, false);
+        $this->policy->assertCanMarkUnpaid(PermitLifecycleState::ACTIVE, PermitPaymentStatus::PAID, false);
+        $this->policy->assertCanMarkUnpaid(PermitLifecycleState::ACTIVE, PermitPaymentStatus::WAIVED, false);
+        $this->policy->assertCanMarkUnpaid(PermitLifecycleState::ARCHIVED, PermitPaymentStatus::PAID, false);
         $this->policy->assertCanWaivePayment(PermitLifecycleState::ACTIVE, PermitPaymentStatus::UNPAID, false);
         $this->policy->assertCanCancel(PermitLifecycleState::ACTIVE, false);
         $this->policy->assertCanArchive(PermitLifecycleState::ACTIVE, false);
@@ -65,6 +68,11 @@ final class PermitLifecyclePolicyTest extends TestCase
         $this->assertThrows(fn () => $this->policy->assertCanMarkPaid(PermitLifecycleState::ACTIVE, PermitPaymentStatus::PAID, false));
         $this->assertThrows(fn () => $this->policy->assertCanMarkPaid(PermitLifecycleState::CANCELLED, PermitPaymentStatus::UNPAID, false));
         $this->assertThrows(fn () => $this->policy->assertCanMarkPaid(PermitLifecycleState::ACTIVE, PermitPaymentStatus::UNPAID, true));
+
+        $this->assertThrows(fn () => $this->policy->assertCanMarkUnpaid(PermitLifecycleState::ACTIVE, PermitPaymentStatus::UNPAID, false));
+        $this->assertThrows(fn () => $this->policy->assertCanMarkUnpaid(PermitLifecycleState::ACTIVE, PermitPaymentStatus::FREE, false));
+        $this->assertThrows(fn () => $this->policy->assertCanMarkUnpaid(PermitLifecycleState::CANCELLED, PermitPaymentStatus::PAID, false));
+        $this->assertThrows(fn () => $this->policy->assertCanMarkUnpaid(PermitLifecycleState::ACTIVE, PermitPaymentStatus::PAID, true));
 
         $this->assertThrows(fn () => $this->policy->assertCanWaivePayment(PermitLifecycleState::ACTIVE, PermitPaymentStatus::FREE, false));
         $this->assertThrows(fn () => $this->policy->assertCanWaivePayment(PermitLifecycleState::CANCELLED, PermitPaymentStatus::UNPAID, false));

@@ -7,6 +7,9 @@
   {% set raw_theme = app.request is not null ? app.request.cookies.get('app_theme', 'system') : 'system' %}
   {% set active_theme = raw_theme in ['light', 'dark', 'system'] ? raw_theme : 'system' %}
   {% set is_sidebar_collapsed = app.request is not null and app.request.cookies.get('app_sidebar_collapsed', '0') == '1' %}
+  {% set can_view_permits = is_granted('permits.view') %}
+  {% set can_create_permits = is_granted('permits.create') %}
+  {% set show_permits_group = can_view_permits or can_create_permits %}
   {% set can_manage_users = is_granted('system.users.manage') %}
   {% set can_manage_roles = is_granted('system.roles.manage') %}
   {% set can_view_audit = is_granted('system.audit.view') %}
@@ -67,6 +70,71 @@
             </li>
           </ul>
         </div>
+
+        {% if show_permits_group %}
+          <div class="nav-group">
+            <p class="nav-group-label">Genehmigungen</p>
+            <ul class="nav-list">
+              {% if can_view_permits %}
+                <li>
+                  <a
+                    href="{{ path('app_permits_index') }}"
+                    class="nav-link{{ current_route in ['app_permits_index', 'app_permits_show', 'app_permits_edit'] ? ' is-active' : '' }}"
+                    {% if current_route in ['app_permits_index', 'app_permits_show', 'app_permits_edit'] %}aria-current="page"{% endif %}
+                    title="Alle Genehmigungen"
+                  >
+                    <span class="nav-link-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="4" y="4" width="16" height="16" rx="2" />
+                        <path d="M8 9h8" />
+                        <path d="M8 13h8" />
+                        <path d="M8 17h4" />
+                      </svg>
+                    </span>
+                    <span class="nav-link-label">Alle Genehmigungen</span>
+                  </a>
+                </li>
+
+                <li>
+                  <a
+                    href="{{ path('app_permits_lookup') }}"
+                    class="nav-link{{ current_route starts with 'app_permits_lookup' ? ' is-active' : '' }}"
+                    {% if current_route starts with 'app_permits_lookup' %}aria-current="page"{% endif %}
+                    title="Kennzeichen und Parzelle"
+                  >
+                    <span class="nav-link-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="7" />
+                        <path d="M20 20l-3.5-3.5" />
+                      </svg>
+                    </span>
+                    <span class="nav-link-label">Kennzeichen &amp; Parzelle</span>
+                  </a>
+                </li>
+              {% endif %}
+
+              {% if can_create_permits %}
+                <li>
+                  <a
+                    href="{{ path('app_permits_create') }}"
+                    class="nav-link{{ current_route == 'app_permits_create' ? ' is-active' : '' }}"
+                    {% if current_route == 'app_permits_create' %}aria-current="page"{% endif %}
+                    title="Neue Genehmigung anlegen"
+                  >
+                    <span class="nav-link-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 8v8" />
+                        <path d="M8 12h8" />
+                      </svg>
+                    </span>
+                    <span class="nav-link-label">Neu anlegen</span>
+                  </a>
+                </li>
+              {% endif %}
+            </ul>
+          </div>
+        {% endif %}
 
         {% if show_admin_group %}
           <div class="nav-group">

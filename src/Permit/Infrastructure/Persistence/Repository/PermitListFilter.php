@@ -12,6 +12,7 @@ final readonly class PermitListFilter
 {
     /**
      * @param list<string> $licensePlateBlindIndexes
+     * @param list<string> $emailBlindIndexes
      */
     public function __construct(
         public ?PermitLifecycleState $lifecycleState = null,
@@ -24,6 +25,11 @@ final readonly class PermitListFilter
         public array $licensePlateBlindIndexes = [],
         public int $page = 1,
         public int $perPage = 25,
+        public ?string $validityWindow = null,
+        public ?\DateTimeImmutable $referenceDate = null,
+        public array $emailBlindIndexes = [],
+        public bool $matchAnySearch = false,
+        public bool $forceEmpty = false,
     ) {
     }
 }

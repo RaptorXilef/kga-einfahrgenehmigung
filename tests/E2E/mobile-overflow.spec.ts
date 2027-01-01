@@ -16,6 +16,9 @@ const AUTHENTICATED_ROUTES: readonly string[] = [
   '/account/security',
   '/account/step-up',
   '/system/audit-log',
+  '/permits',
+  '/permits/lookup',
+  '/permits/create',
 ];
 
 test.describe('Mobile 360px zero horizontal overflow guard', () => {

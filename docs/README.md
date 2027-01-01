@@ -12,6 +12,7 @@ Zentrale Dokumentationsuebersicht fuer den Clean-Room-Neubau der **KGA Einfahrge
   - [03 - Kontosicherheit, Zwei-Faktor-Anmeldung (2FA) und Sitzungen](./benutzerhandbuch/03-kontosicherheit-mfa-und-sitzungen.md)
   - [04 - Protokoll und Nachvollziehbarkeit (Audit-Log)](./benutzerhandbuch/04-protokoll-und-nachvollziehbarkeit.md)
   - [05 - Oeffentlicher Antrag, Pruefung und PDF-Download](./benutzerhandbuch/05-oeffentlicher-antrag-pruefung-und-pdf.md)
+  - [06 - Genehmigungsverwaltung und Schnellsuche](./benutzerhandbuch/06-genehmigungsverwaltung-und-schnellsuche.md)
 - [Entwickler-Dokumentation](./entwickler/README.md) - Architektur, Sicherheit, Frontend/CSP, Quality-Gates, Migrationen und Shared-Webhosting-/VServer-Deployment
   - [01 - Architektur und Vertical Slices](./entwickler/01-architektur-und-slices.md)
   - [02 - Domain-Rechenkern und Datenmodell](./entwickler/02-domain-rechenkern-und-datenmodell.md)

@@ -1,12 +1,12 @@
 # Phase 3 - Permit-Domain, Public Flow, `/embed` & Admin-Verwaltung
 
-**Status:** In Arbeit (3A und 3B abgeschlossen, 3C offen)
+**Status:** Abgeschlossen (3A, 3B und 3C vollstaendig umgesetzt)
 
 ## Checkliste
 
 - [x] **3A - Reiner `Permit/Domain`-Rechenkern, Migration & Feldverschluesselung:** Reiner `Permit/Domain`-Layer (`0` Symfony-/Doctrine-Abhaengigkeiten), Multi-Platform-Migration `Version20270103000100` (`permits` & `pending_permit_verifications`), `#[EncryptedField]`-Entities + Blind-Index-Repositories sowie `PermitFieldSecretRotationParticipant` (`permit.encrypted_fields`).
 - [x] **3B - Oeffentlicher Antragsfluss, `/embed`, `/verify` & `/check`:** Oeffentliches Formular `/`, einbettbares `/embed` mit `frame-ancestors`-Allowlist, 4-stufiger DSGVO-konformer Anti-Bot-/Anti-Fakemail-Schutz inkl. `disposable_email_domains`, Double-Opt-In `/verify` mit tokenfreiem `303`-PRG-Redirect (`Referrer-Policy: no-referrer`, `Cache-Control: no-store, private`), `/check?code=...` mit entfernbarem `LegacyCompat`-HMAC-Flag sowie modernisiertes Dompdf-A4-PDF + lokaler QR-Code.
-- [ ] **3C - Admin-Verwaltung `/permits` & Schnellsuche:** Admin-Oberflaeche `/permits`, CSRF-geschuetzte `POST`-Schnellsuche `Kennzeichen <-> Parzelle` (0 PII in URLs) auf `/dashboard` und `/permits/lookup`, bedingte Sidebar-Gruppe, N+1-Guard sowie Playwright-E2E (WCAG 2.1 AA Light/Dark & `360px` Zero Overflow).
+- [x] **3C - Admin-Verwaltung `/permits` & Schnellsuche:** Admin-Oberflaeche `/permits`, CSRF-geschuetzte `POST`-Schnellsuche `Kennzeichen <-> Parzelle` (0 PII in URLs) auf `/dashboard` und `/permits/lookup`, bedingte Sidebar-Gruppe, N+1-Guard sowie Playwright-E2E (WCAG 2.1 AA Light/Dark & `360px` Zero Overflow).
 
 ## Umsetzungsprotokoll (append-only)
 
@@ -45,3 +45,19 @@
   - Layouts `public.html.twig` / `embed.html.twig`, Views (`apply`, `verify`, `confirmation`, `check`, `emails/permit_verification`) sowie CSP-konforme TS-Module `assets/ui/permit-apply.ts` und `assets/ui/pow-solver.ts`.
 - **Tests & Mutation-Testing:**
   - `Phase3BPublicPermitAndAntiSpamWorkflowTest` (inkl. `scripts/test-mariadb.php`), `PhpDnsMxCheckerTest`, 5 neue `tests/Unit/Permit/Domain/*`-Suites (`272/288` Mutanten getoetet, `94.44%` MSI, `100%` Mutation Code Coverage), `tests/Frontend/{permit-apply,pow-solver}.test.ts` sowie Playwright `public-permit-apply.spec.ts` (+ `/` & `/check` in `accessibility-axe.spec.ts` und `mobile-overflow.spec.ts`).
+
+### 2027-01-01 - Phase 3C abgeschlossen
+
+- **Cross-Slice-Ports & Entkopplung (0 Deptrac-Verstoesse, `0` neue DB-Migrationen):**
+  - `CurrentAuditActorProviderInterface` (`src/Contracts/Audit/`) + `SecurityAuditActorProvider` (`src/Identity/Infrastructure/Security/`).
+  - `PermitDashboardStatsDto` & `PermitDashboardStatsProviderInterface` (`src/Contracts/Permit/`) + `PermitDashboardStatsProvider` (`src/Permit/Infrastructure/Persistence/`).
+  - `StepUpGuardInterface` (`src/SharedKernel/Infrastructure/Security/`), implementiert durch `StepUpService`.
+  - Explizite `PermissionCatalog`-Konstanten fuer die aktiven Genehmigungs-, Zahlungs-, Datenschutz- und Vorlagenrechte (`PERMITS_*`, `FINANCE_MARK_PAID`, `PRIVACY_*`, `TEMPLATE_MANAGE`).
+- **Admin-Verwaltung, Zero-PII-in-URL-Schnellsuche & Persistenz:**
+  - `PermitLookupController` (`GET|POST /permits/lookup`, CSRF `permit_lookup`) und `PermitLookupService` (`auto`, `plate`, `plot`, `code`, `Wechselndes Fahrzeug` fuer `null`-Kennzeichen, `resolveListSearchCriteria()`, `maskEmail()`, `PermitLookupResult`, `PermitLookupMatch`).
+  - `AdminPermitController` (`/permits`, `POST /permits/search` -> Session `_kga_permits_search` + `303`-PRG, `/permits/create`, `/permits/{id}`, `/permits/{id}/edit`, `/payment`, `/suspend`, `/unsuspend`, `/archive`, Step-Up-geschuetztes `/cancel` & `/anonymize`, `/pdf`) mit `Cache-Control: no-store, private`.
+  - `PermitAdminService` (`PermitAdminInput`, `PermitAdminValidationException`): manuelle Anlage ueber alle 10 Vorlagen, Bearbeitung mit Blind-Index-Resync, Zahlungsstatus (`paid`/`unpaid`/`waived` inkl. `PermitLifecyclePolicy::assertCanMarkUnpaid()`), Sperre mit Pflichtgrund (`<= 500` Zeichen), Archivierung, Storno, DSGVO-Anonymisierung (`NULL` auf PII, Blind-Indizes und `plot_number`) sowie nicht-PII-Audit-Events (`permit.created_manual`, `permit.updated`, `permit.payment_updated`, `permit.suspended`, `permit.unsuspended`, `permit.archived`, `permit.cancelled`, `permit.anonymized`).
+  - `PermitEntity` (`markUnpaid()`, `paidAt = null` bei `waivePayment()`, `updateAdminDetails()`), `PermitListFilter` (`validityWindow`, `referenceDate`, `emailBlindIndexes`, `matchAnySearch`, `forceEmpty`) und `PermitRepository` (`findByLicensePlateBlindIndexesOrCode()`, `getDashboardSummary()`).
+- **Frontend, Variante-A-UI & Tests:**
+  - Templates `templates/permit/admin_{lookup,list,detail,form}.html.twig` (3 `<dialog class="app-dialog">` ausserhalb von `<td>`/`<tbody>`), bedingte Sidebar-Gruppe **Genehmigungen** in `app.html.twig`, Dashboard-Schnellsuche & Live-Kennzahlenkarten in `dashboard.html.twig` sowie reine Token-CSS-Klassen in `assets/styles/app.css`.
+  - `Phase3CAdminPermitWorkflowTest` (inkl. `scripts/test-mariadb.php`), `NPlusOneQueryGuardTest` (`delta === 0` fuer `GET /permits` `<= 6` Queries und `POST /permits/lookup` `<= 5` Queries), `SecurityHardeningTest`, `PermitLifecyclePolicyTest`, E2E-Seeding in `scripts/e2e-bootstrap.php` (`admin_permits`, 3 verschluesselte `permits`), `/permits`, `/permits/lookup`, `/permits/create` in `accessibility-axe.spec.ts` & `mobile-overflow.spec.ts` sowie `tests/E2E/admin-permits-lookup.spec.ts`.

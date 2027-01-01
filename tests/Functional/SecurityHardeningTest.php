@@ -114,6 +114,9 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
             '/account/security',
             '/account/step-up',
             '/system/audit-log',
+            '/permits',
+            '/permits/lookup',
+            '/permits/create',
         ] as $route) {
             $this->client->request('GET', $route);
             $response = $this->client->getResponse();

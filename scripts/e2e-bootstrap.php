@@ -12,7 +12,13 @@ declare(strict_types=1);
  */
 
 use App\Identity\Domain\RecoveryCodeService;
+use App\Permit\Domain\PermitBlindIndexContext;
+use App\SharedKernel\Domain\EmailAddress;
+use App\SharedKernel\Domain\LicensePlate;
+use App\SharedKernel\Domain\PlotNumber;
+use App\SharedKernel\Domain\Time\AppTimezone;
 use App\SharedKernel\Infrastructure\Crypto\Aes256GcmSecretEncryptor;
+use App\SharedKernel\Infrastructure\Crypto\HmacBlindIndexService;
 use Symfony\Component\Dotenv\Dotenv;
 
 $projectRoot = dirname(__DIR__);
@@ -49,10 +55,10 @@ if (!$hasEntrypoints) {
     exit(1);
 }
 
-$resolveEncryptionKey = static function (string $root): string {
-    $envKey = getenv('APP_ENCRYPTION_KEY');
-    if (is_string($envKey) && trim($envKey) !== '') {
-        return trim($envKey);
+$resolveEnvVar = static function (string $root, string $varName): string {
+    $envValue = getenv($varName);
+    if (is_string($envValue) && trim($envValue) !== '') {
+        return trim($envValue);
     }
 
     $envTestFile = $root.'/.env.test';
@@ -60,8 +66,8 @@ $resolveEncryptionKey = static function (string $root): string {
         $raw = file_get_contents($envTestFile);
         if (is_string($raw) && trim($raw) !== '') {
             $parsed = (new Dotenv())->parse($raw, $envTestFile);
-            if (isset($parsed['APP_ENCRYPTION_KEY']) && trim($parsed['APP_ENCRYPTION_KEY']) !== '') {
-                return trim($parsed['APP_ENCRYPTION_KEY']);
+            if (isset($parsed[$varName]) && trim($parsed[$varName]) !== '') {
+                return trim($parsed[$varName]);
             }
         }
     }
@@ -69,7 +75,8 @@ $resolveEncryptionKey = static function (string $root): string {
     return '';
 };
 
-$encryptionKey = $resolveEncryptionKey($projectRoot);
+$encryptionKey = $resolveEnvVar($projectRoot, 'APP_ENCRYPTION_KEY');
+$blindIndexKey = $resolveEnvVar($projectRoot, 'APP_BLIND_INDEX_KEY');
 if ($encryptionKey === '') {
     fwrite(STDERR, "[E2E BOOTSTRAP ERROR] APP_ENCRYPTION_KEY missing in environment or .env.test.\n");
     exit(1);
@@ -123,6 +130,7 @@ if ($bootstrapExit !== 0) {
 }
 
 $encryptor = new Aes256GcmSecretEncryptor($encryptionKey);
+$blindIndex = new HmacBlindIndexService($encryptionKey, '', $blindIndexKey);
 $pdo = new PDO('sqlite:'.$dbPath);
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $nowUtc = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
@@ -175,6 +183,13 @@ $extraAdmins = [
         'email' => 'admin-passkey@example.test',
         'password' => $adminPassword,
         'totpSecret' => 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU',
+    ],
+    'permits' => [
+        'id' => '00000000-0000-4000-8000-000000000015',
+        'username' => 'admin_permits',
+        'email' => 'admin-permits@example.test',
+        'password' => $adminPassword,
+        'totpSecret' => 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
     ],
 ];
 
@@ -261,6 +276,122 @@ $insertAuditStmt->execute([
     ':context_json' => '{"name":"Kontrolle","permissions_count":3}',
 ]);
 
+// Seed 3 realistic encrypted permits with blind indexes so /dashboard, /permits, /permits/lookup & /permits/{id} render real data in E2E.
+$berlinToday = new DateTimeImmutable('today', AppTimezone::default());
+$insertPermitStmt = $pdo->prepare(
+    'INSERT INTO permits (id, code, lifecycle_state, payment_status, is_suspended, suspension_reason, is_anonymized, anonymized_at, template_key, vehicle_type, purpose, valid_from, valid_until, price_cents, voucher_code, discount_cents, first_name, last_name, email, phone, company, license_plate, internal_comment, plot_number, license_plate_blind_index, email_blind_index, agreements_json, paid_at, last_reminder_at, created_at, updated_at) '
+    .'VALUES (:id, :code, :lifecycle_state, :payment_status, :is_suspended, :suspension_reason, :is_anonymized, :anonymized_at, :template_key, :vehicle_type, :purpose, :valid_from, :valid_until, :price_cents, :voucher_code, :discount_cents, :first_name, :last_name, :email, :phone, :company, :license_plate, :internal_comment, :plot_number, :license_plate_blind_index, :email_blind_index, :agreements_json, :paid_at, :last_reminder_at, :created_at, :updated_at)',
+);
+
+$pkwPlate = LicensePlate::fromString('B-AB 1234');
+$pkwEmail = EmailAddress::fromString('anna.e2e@example.test');
+$pkwPlot = PlotNumber::fromString('42');
+$insertPermitStmt->execute([
+    ':id' => '00000000-0000-4000-8000-000000000201',
+    ':code' => 'E2E3C001',
+    ':lifecycle_state' => 'active',
+    ':payment_status' => 'paid',
+    ':is_suspended' => 0,
+    ':suspension_reason' => null,
+    ':is_anonymized' => 0,
+    ':anonymized_at' => null,
+    ':template_key' => 'std_7',
+    ':vehicle_type' => 'pkw',
+    ':purpose' => 'Lieferung',
+    ':valid_from' => $berlinToday->modify('-1 day')->format('Y-m-d'),
+    ':valid_until' => $berlinToday->modify('+5 days')->format('Y-m-d'),
+    ':price_cents' => 300,
+    ':voucher_code' => null,
+    ':discount_cents' => 0,
+    ':first_name' => $encryptor->encrypt('Anna'),
+    ':last_name' => $encryptor->encrypt('Beispiel'),
+    ':email' => $encryptor->encrypt($pkwEmail->toString()),
+    ':phone' => $encryptor->encrypt('+49 30 5550101'),
+    ':company' => null,
+    ':license_plate' => $encryptor->encrypt($pkwPlate->toDisplay()),
+    ':internal_comment' => $encryptor->encrypt('E2E Test-Genehmigung PKW'),
+    ':plot_number' => $pkwPlot->toNormalized(),
+    ':license_plate_blind_index' => $blindIndex->compute(PermitBlindIndexContext::LICENSE_PLATE, $pkwPlate->toNormalized()),
+    ':email_blind_index' => $blindIndex->compute(PermitBlindIndexContext::EMAIL, $pkwEmail->toString()),
+    ':agreements_json' => '{"agb":true,"privacy":true,"order":true}',
+    ':paid_at' => $nowUtc,
+    ':last_reminder_at' => null,
+    ':created_at' => $nowUtc,
+    ':updated_at' => $nowUtc,
+]);
+
+$sharingEmail = EmailAddress::fromString('sharing.e2e@example.test');
+$insertPermitStmt->execute([
+    ':id' => '00000000-0000-4000-8000-000000000202',
+    ':code' => 'E2E3C002',
+    ':lifecycle_state' => 'active',
+    ':payment_status' => 'paid',
+    ':is_suspended' => 0,
+    ':suspension_reason' => null,
+    ':is_anonymized' => 0,
+    ':anonymized_at' => null,
+    ':template_key' => 'std_14',
+    ':vehicle_type' => 'sharing',
+    ':purpose' => 'Baumassnahmen (genehmigt)',
+    ':valid_from' => $berlinToday->format('Y-m-d'),
+    ':valid_until' => $berlinToday->modify('+13 days')->format('Y-m-d'),
+    ':price_cents' => 500,
+    ':voucher_code' => null,
+    ':discount_cents' => 0,
+    ':first_name' => $encryptor->encrypt('Bernd'),
+    ':last_name' => $encryptor->encrypt('Carsharing'),
+    ':email' => $encryptor->encrypt($sharingEmail->toString()),
+    ':phone' => null,
+    ':company' => $encryptor->encrypt('Miles Mobility'),
+    ':license_plate' => null,
+    ':internal_comment' => null,
+    ':plot_number' => $pkwPlot->toNormalized(),
+    ':license_plate_blind_index' => null,
+    ':email_blind_index' => $blindIndex->compute(PermitBlindIndexContext::EMAIL, $sharingEmail->toString()),
+    ':agreements_json' => '{"agb":true,"privacy":true,"order":true}',
+    ':paid_at' => $nowUtc,
+    ':last_reminder_at' => null,
+    ':created_at' => $nowUtc,
+    ':updated_at' => $nowUtc,
+]);
+
+$suspendedPlate = LicensePlate::fromString('BAR-XY 99');
+$suspendedEmail = EmailAddress::fromString('gesperrt.e2e@example.test');
+$suspendedPlot = PlotNumber::fromString('7');
+$insertPermitStmt->execute([
+    ':id' => '00000000-0000-4000-8000-000000000203',
+    ':code' => 'E2E3C003',
+    ':lifecycle_state' => 'active',
+    ':payment_status' => 'unpaid',
+    ':is_suspended' => 1,
+    ':suspension_reason' => $encryptor->encrypt('E2E Testsperre'),
+    ':is_anonymized' => 0,
+    ':anonymized_at' => null,
+    ':template_key' => 'std_7',
+    ':vehicle_type' => 'pkw',
+    ':purpose' => 'Privat / Sonstiges',
+    ':valid_from' => $berlinToday->modify('-1 day')->format('Y-m-d'),
+    ':valid_until' => $berlinToday->modify('+5 days')->format('Y-m-d'),
+    ':price_cents' => 300,
+    ':voucher_code' => null,
+    ':discount_cents' => 0,
+    ':first_name' => $encryptor->encrypt('Clara'),
+    ':last_name' => $encryptor->encrypt('Gesperrt'),
+    ':email' => $encryptor->encrypt($suspendedEmail->toString()),
+    ':phone' => null,
+    ':company' => null,
+    ':license_plate' => $encryptor->encrypt($suspendedPlate->toDisplay()),
+    ':internal_comment' => null,
+    ':plot_number' => $suspendedPlot->toNormalized(),
+    ':license_plate_blind_index' => $blindIndex->compute(PermitBlindIndexContext::LICENSE_PLATE, $suspendedPlate->toNormalized()),
+    ':email_blind_index' => $blindIndex->compute(PermitBlindIndexContext::EMAIL, $suspendedEmail->toString()),
+    ':agreements_json' => '{"agb":true,"privacy":true,"order":true}',
+    ':paid_at' => null,
+    ':last_reminder_at' => null,
+    ':created_at' => $nowUtc,
+    ':updated_at' => $nowUtc,
+]);
+
 $fixture = [
     'adminEmail' => $adminEmail,
     'adminPassword' => $adminPassword,
@@ -287,6 +418,20 @@ $fixture = [
             'password' => $extraAdmins['passkey']['password'],
             'totpSecret' => $extraAdmins['passkey']['totpSecret'],
         ],
+        'permits' => [
+            'email' => $extraAdmins['permits']['email'],
+            'password' => $extraAdmins['permits']['password'],
+            'totpSecret' => $extraAdmins['permits']['totpSecret'],
+        ],
+    ],
+    'permits' => [
+        'activePkwId' => '00000000-0000-4000-8000-000000000201',
+        'activePkwCode' => 'E2E3C001',
+        'activePkwPlate' => 'B-AB 1234',
+        'sharedPlot' => '42',
+        'sharingCode' => 'E2E3C002',
+        'suspendedCode' => 'E2E3C003',
+        'suspendedPlate' => 'BAR-XY 99',
     ],
     'userEmail' => $userEmail,
     'userPassword' => $userPassword,

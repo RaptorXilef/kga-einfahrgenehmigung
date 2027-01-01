@@ -22,6 +22,16 @@ export interface E2eFixture {
     dark: AdminFixtureAccount;
     mobile: AdminFixtureAccount;
     passkey: AdminFixtureAccount;
+    permits: AdminFixtureAccount;
+  };
+  permits: {
+    activePkwId: string;
+    activePkwCode: string;
+    activePkwPlate: string;
+    sharedPlot: string;
+    sharingCode: string;
+    suspendedCode: string;
+    suspendedPlate: string;
   };
   userEmail: string;
   userPassword: string;

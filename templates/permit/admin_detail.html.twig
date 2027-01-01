@@ -1,0 +1,388 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Genehmigung {{ permit.code }} - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}Genehmigungsdetails{% endblock %}
+
+{% block content %}
+  {% set check_status = check_result.status.value %}
+  {% set status_badge = check_status == 'valid'
+    ? 'badge-success'
+    : (check_status in ['rest_time', 'future', 'unpaid'] ? 'badge-warning' : 'badge-danger') %}
+  {% set status_banner = check_status == 'valid'
+    ? 'flash-success'
+    : (check_status in ['rest_time', 'future', 'unpaid'] ? 'flash-warning' : 'flash-danger') %}
+  {% set payment_badge = permit.paymentStatus.isSettled ? 'badge-success' : 'badge-warning' %}
+  {% set has_any_mutation = can_update_payment or can_suspend or can_unsuspend or can_archive or can_cancel or can_anonymize %}
+
+  <header class="page-header">
+    <div>
+      <h1 class="page-title tabular-nums">Genehmigung {{ permit.code }}</h1>
+      <div class="audit-meta-row">
+        <span class="badge {{ status_badge }}">{{ check_result.status.label }}</span>
+        <span class="badge badge-neutral">{{ permit.lifecycleState.label }}</span>
+        <span class="badge {{ payment_badge }}">{{ permit.paymentStatus.label }}</span>
+        {% if permit.isAnonymized %}
+          <span class="badge badge-neutral">DSGVO anonymisiert</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="filter-actions">
+      <a href="{{ path('app_permits_index') }}" class="btn btn-secondary">Zurueck zur Liste</a>
+      {% if can_edit %}
+        <a href="{{ path('app_permits_edit', {id: permit.id}) }}" class="btn btn-secondary">Bearbeiten</a>
+      {% endif %}
+      {% if can_print %}
+        <a href="{{ path('app_permits_pdf', {id: permit.id}) }}" class="btn btn-primary">PDF herunterladen</a>
+      {% endif %}
+    </div>
+  </header>
+
+  {% if (can_cancel or can_anonymize) and not step_up_active %}
+    <div class="flash-banner flash-info step-up-banner section-gap" role="status">
+      <p class="flash-text">
+        Fuer endgueltige Aktionen (Stornieren oder DSGVO-Anonymisieren) ist eine kurze Passwort-Bestaetigung erforderlich.
+      </p>
+      <a
+        href="{{ path('app_account_step_up', {return_to: path('app_permits_show', {id: permit.id})}) }}"
+        class="btn btn-secondary btn-sm"
+      >
+        Identitaet bestaetigen
+      </a>
+    </div>
+  {% endif %}
+
+  <div class="permit-detail-grid section-gap">
+    <section class="card stack-form" aria-labelledby="permit-core-heading">
+      <h2 id="permit-core-heading" class="card-title">Genehmigungs- und Fahrzeugdaten</h2>
+
+      <dl class="meta-list">
+        <div class="meta-row">
+          <dt>Genehmigungscode</dt>
+          <dd class="tabular-nums">{{ permit.code }}</dd>
+        </div>
+        <div class="meta-row">
+          <dt>Vorlage</dt>
+          <dd>{{ template_label }}</dd>
+        </div>
+        <div class="meta-row">
+          <dt>Fahrzeugtyp</dt>
+          <dd>{{ permit.vehicleType.label }}</dd>
+        </div>
+        <div class="meta-row">
+          <dt>Gueltigkeitszeitraum</dt>
+          <dd class="tabular-nums">
+            {{ permit.validFrom|date('d.m.Y', app_timezone) }} - {{ permit.validUntil|date('d.m.Y', app_timezone) }}
+          </dd>
+        </div>
+        <div class="meta-row">
+          <dt>Parzelle</dt>
+          <dd class="tabular-nums">{{ permit.isAnonymized ? 'Anonymisiert' : (permit.plotNumber ?? '-') }}</dd>
+        </div>
+        <div class="meta-row">
+          <dt>Kennzeichen</dt>
+          <dd>{{ plate_display }}</dd>
+        </div>
+        <div class="meta-row">
+          <dt>Einfahrtzweck</dt>
+          <dd>{{ permit.purpose }}</dd>
+        </div>
+        {% if permit.company is not null %}
+          <div class="meta-row">
+            <dt>Firma / Anbieter</dt>
+            <dd>{{ permit.company }}</dd>
+          </div>
+        {% endif %}
+        <div class="meta-row">
+          <dt>Antragsteller</dt>
+          <dd>{{ permit.isAnonymized ? 'Anonymisiert' : (permit.fullName ?? '-') }}</dd>
+        </div>
+        <div class="meta-row">
+          <dt>E-Mail</dt>
+          <dd>{{ permit.isAnonymized ? 'Anonymisiert' : (email_display ?? '-') }}</dd>
+        </div>
+        <div class="meta-row">
+          <dt>Telefon</dt>
+          <dd>{{ permit.isAnonymized ? 'Anonymisiert' : (permit.phone ?? '-') }}</dd>
+        </div>
+        {% if permit.internalComment is not null %}
+          <div class="meta-row">
+            <dt>Interner Hinweis</dt>
+            <dd>{{ permit.internalComment }}</dd>
+          </div>
+        {% endif %}
+        {% if permit.isSuspended and permit.suspensionReason is not null %}
+          <div class="meta-row">
+            <dt>Sperrgrund</dt>
+            <dd>{{ permit.suspensionReason }}</dd>
+          </div>
+        {% endif %}
+        <div class="meta-row">
+          <dt>Erstellt / Aktualisiert</dt>
+          <dd class="tabular-nums">
+            {{ permit.createdAt|date('d.m.Y H:i', app_timezone) }} / {{ permit.updatedAt|date('d.m.Y H:i', app_timezone) }}
+          </dd>
+        </div>
+        {% if permit.anonymizedAt is not null %}
+          <div class="meta-row">
+            <dt>Anonymisiert am</dt>
+            <dd class="tabular-nums">{{ permit.anonymizedAt|date('d.m.Y H:i', app_timezone) }}</dd>
+          </div>
+        {% endif %}
+      </dl>
+    </section>
+
+    <section class="card stack-form" aria-labelledby="permit-status-heading">
+      <h2 id="permit-status-heading" class="card-title">Live-Pruefstatus &amp; Zahlung</h2>
+
+      <div class="flash-banner {{ status_banner }}" role="status">
+        <p class="flash-text">
+          <strong>{{ check_result.status.label }}:</strong>
+          {% if check_status == 'valid' %}
+            Die Einfahrt ist aktuell erlaubt.
+          {% elseif check_status == 'rest_time' %}
+            Genehmigung gueltig, aber derzeit ausserhalb der Einfahrzeiten.
+            {% if check_result.nextAvailableSlot is not null and not check_result.expiresBeforeNextSlot %}
+              Naechste Einfahrt: {{ check_result.nextAvailableSlot|date('d.m.Y H:i') }} Uhr.
+            {% endif %}
+          {% elseif check_status == 'suspended' %}
+            Genehmigung ist gesperrt.
+          {% elseif check_status == 'cancelled' %}
+            Genehmigung wurde storniert.
+          {% elseif check_status == 'unpaid' %}
+            Zahlung steht noch aus.
+          {% elseif check_status == 'future' %}
+            Gueltigkeitszeitraum beginnt erst in der Zukunft.
+          {% else %}
+            Gueltigkeitszeitraum ist abgelaufen oder archiviert.
+          {% endif %}
+        </p>
+      </div>
+
+      <dl class="meta-list">
+        <div class="meta-row">
+          <dt>Gebuehr</dt>
+          <dd class="tabular-nums">{{ price_formatted }}</dd>
+        </div>
+        <div class="meta-row">
+          <dt>Zahlungsstatus</dt>
+          <dd>{{ permit.paymentStatus.label }}</dd>
+        </div>
+        {% if permit.paidAt is not null %}
+          <div class="meta-row">
+            <dt>Bezahlt am</dt>
+            <dd class="tabular-nums">{{ permit.paidAt|date('d.m.Y H:i', app_timezone) }}</dd>
+          </div>
+        {% endif %}
+        <div class="meta-row">
+          <dt>Zahlungsziel</dt>
+          <dd class="tabular-nums">
+            {{ due_date|date('d.m.Y', app_timezone) }}
+            {% if overdue_level > 0 %}
+              <span class="badge badge-danger">Ueberfaellig (Stufe {{ overdue_level }})</span>
+            {% endif %}
+          </dd>
+        </div>
+        {% if wire_reference is not null %}
+          <div class="meta-row">
+            <dt>SEPA-Verwendungszweck</dt>
+            <dd class="tabular-nums">{{ wire_reference }}</dd>
+          </div>
+        {% endif %}
+      </dl>
+
+      {% if opening_hours is not empty %}
+        <div class="preview-section">
+          <h3 class="preview-section-title">Einfahr- und Ruhezeiten</h3>
+          <ul class="info-list">
+            {% for line in opening_hours %}
+              <li>{{ line }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
+      {% if holidays is not empty %}
+        <div class="preview-section">
+          <h3 class="preview-section-title">Feiertage im Zeitraum</h3>
+          <ul class="info-list">
+            {% for holiday in holidays %}
+              <li>{{ holiday }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+
+  {% if has_any_mutation %}
+    <section class="card stack-form" aria-labelledby="permit-actions-heading">
+      <h2 id="permit-actions-heading" class="card-title">Verwaltungsaktionen</h2>
+
+      <div class="permit-action-bar">
+        {% if can_update_payment %}
+          <div class="permit-action-group">
+            {% if can_mark_paid %}
+              <form method="post" action="{{ path('app_permits_payment', {id: permit.id}) }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('permit_payment_' ~ permit.id) }}">
+                <input type="hidden" name="status" value="paid">
+                <button type="submit" class="btn btn-primary btn-sm">Als bezahlt markieren</button>
+              </form>
+            {% endif %}
+
+            {% if can_waive_payment %}
+              <form method="post" action="{{ path('app_permits_payment', {id: permit.id}) }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('permit_payment_' ~ permit.id) }}">
+                <input type="hidden" name="status" value="waived">
+                <button type="submit" class="btn btn-secondary btn-sm">Gebuehr erlassen</button>
+              </form>
+            {% endif %}
+
+            {% if can_mark_unpaid %}
+              <form method="post" action="{{ path('app_permits_payment', {id: permit.id}) }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('permit_payment_' ~ permit.id) }}">
+                <input type="hidden" name="status" value="unpaid">
+                <button type="submit" class="btn btn-secondary btn-sm">Als offen markieren</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
+
+        <div class="permit-action-group">
+          {% if can_suspend %}
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              data-row-dialog-target="permit-suspend-dialog"
+              data-row-action="{{ path('app_permits_suspend', {id: permit.id}) }}"
+              data-row-csrf="{{ csrf_token('permit_suspend_' ~ permit.id) }}"
+              data-row-text-code="{{ permit.code }}"
+              data-row-field-reason=""
+            >
+              Sperren
+            </button>
+          {% endif %}
+
+          {% if can_unsuspend %}
+            <form method="post" action="{{ path('app_permits_unsuspend', {id: permit.id}) }}">
+              <input type="hidden" name="_token" value="{{ csrf_token('permit_unsuspend_' ~ permit.id) }}">
+              <button type="submit" class="btn btn-secondary btn-sm">Sperre aufheben</button>
+            </form>
+          {% endif %}
+
+          {% if can_archive %}
+            <form method="post" action="{{ path('app_permits_archive', {id: permit.id}) }}">
+              <input type="hidden" name="_token" value="{{ csrf_token('permit_archive_' ~ permit.id) }}">
+              <button type="submit" class="btn btn-secondary btn-sm">Archivieren</button>
+            </form>
+          {% endif %}
+
+          {% if can_cancel %}
+            <button
+              type="button"
+              class="btn btn-danger btn-sm"
+              data-row-dialog-target="permit-cancel-dialog"
+              data-row-action="{{ path('app_permits_cancel', {id: permit.id}) }}"
+              data-row-csrf="{{ csrf_token('permit_cancel_' ~ permit.id) }}"
+              data-row-text-code="{{ permit.code }}"
+            >
+              Stornieren
+            </button>
+          {% endif %}
+
+          {% if can_anonymize %}
+            <button
+              type="button"
+              class="btn btn-danger btn-sm"
+              data-row-dialog-target="permit-anonymize-dialog"
+              data-row-action="{{ path('app_permits_anonymize', {id: permit.id}) }}"
+              data-row-csrf="{{ csrf_token('permit_anonymize_' ~ permit.id) }}"
+              data-row-text-code="{{ permit.code }}"
+            >
+              DSGVO anonymisieren
+            </button>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+  {% endif %}
+
+  {% if can_suspend %}
+    <dialog id="permit-suspend-dialog" class="app-dialog" aria-labelledby="permit-suspend-dialog-title">
+      <form method="post" action="{{ path('app_permits_suspend', {id: permit.id}) }}" class="stack-form">
+        <input type="hidden" name="_token" value="{{ csrf_token('permit_suspend_' ~ permit.id) }}">
+
+        <div class="dialog-header">
+          <h2 id="permit-suspend-dialog-title" class="dialog-title">Genehmigung sperren</h2>
+        </div>
+
+        <p class="card-text">
+          Genehmigung <strong class="tabular-nums" data-dialog-text="code">{{ permit.code }}</strong> wird sofort fuer die Einfahrt gesperrt.
+        </p>
+
+        <div class="form-field">
+          <label for="permit-suspend-reason" class="form-label">Interner Sperrgrund (Pflichtfeld)</label>
+          <textarea
+            id="permit-suspend-reason"
+            name="reason"
+            rows="3"
+            class="form-input"
+            maxlength="500"
+            placeholder="z. B. Verstoss gegen die Gartenordnung"
+            required
+          ></textarea>
+        </div>
+
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          <button type="submit" class="btn btn-danger">Jetzt sperren</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+
+  {% if can_cancel %}
+    <dialog id="permit-cancel-dialog" class="app-dialog" aria-labelledby="permit-cancel-dialog-title">
+      <form method="post" action="{{ path('app_permits_cancel', {id: permit.id}) }}" class="stack-form">
+        <input type="hidden" name="_token" value="{{ csrf_token('permit_cancel_' ~ permit.id) }}">
+
+        <div class="dialog-header">
+          <h2 id="permit-cancel-dialog-title" class="dialog-title">Genehmigung stornieren</h2>
+        </div>
+
+        <p class="card-text">
+          Moechten Sie die Genehmigung <strong class="tabular-nums" data-dialog-text="code">{{ permit.code }}</strong>
+          wirklich endgueltig stornieren? Diese Aktion erfordert eine bestaetigte Identitaet (Step-Up).
+        </p>
+
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          <button type="submit" class="btn btn-danger">Endgueltig stornieren</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+
+  {% if can_anonymize %}
+    <dialog id="permit-anonymize-dialog" class="app-dialog" aria-labelledby="permit-anonymize-dialog-title">
+      <form method="post" action="{{ path('app_permits_anonymize', {id: permit.id}) }}" class="stack-form">
+        <input type="hidden" name="_token" value="{{ csrf_token('permit_anonymize_' ~ permit.id) }}">
+
+        <div class="dialog-header">
+          <h2 id="permit-anonymize-dialog-title" class="dialog-title">Genehmigung DSGVO-anonymisieren</h2>
+        </div>
+
+        <p class="card-text">
+          Alle personenbezogenen Daten, Kennzeichen, Suchindizes und die Parzellennummer von
+          <strong class="tabular-nums" data-dialog-text="code">{{ permit.code }}</strong>
+          werden unwiderruflich geloescht. Diese Aktion kann nicht rueckgaengig gemacht werden.
+        </p>
+
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          <button type="submit" class="btn btn-danger">Unwiderruflich anonymisieren</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+{% endblock %}

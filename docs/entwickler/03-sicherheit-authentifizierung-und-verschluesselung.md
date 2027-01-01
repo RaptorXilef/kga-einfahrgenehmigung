@@ -1,6 +1,6 @@
 # 03 - Sicherheit, Authentifizierung und Verschluesselung
 
-Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigung** mit Fokus auf den in Phase 1A, 1B-1, 1B-2, 2A, 2B, 3A und 3B umgesetzten Authentifizierungs-, MFA-, WebAuthn-Passkey-, Key-Ring-Verschluesselungs-, Blind-Index-, Key-Rotations-, Audit-Log-, Anti-Bot-/Anti-Spam-/Anti-Fakemail-, Sitzungs-, RBAC-, Header- und Upload-Schutz.
+Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigung** mit Fokus auf den in Phase 1A, 1B-1, 1B-2, 2A, 2B, 3A, 3B und 3C umgesetzten Authentifizierungs-, MFA-, WebAuthn-Passkey-, Key-Ring-Verschluesselungs-, Blind-Index-, Key-Rotations-, Audit-Log-, Anti-Bot-/Anti-Spam-/Anti-Fakemail-, Zero-PII-in-URL-, Sitzungs-, RBAC-, Header- und Upload-Schutz.
 
 ## Passwort-Hashing & Legacy-bcrypt-Upgrade
 
@@ -266,6 +266,18 @@ Alle oeffentlichen Antrags-, Bestaetigungs- und Pruefendpunkte nutzen eine 4-stu
   - `DisposableDomainSyncService` erzwingt `https://`-Feed-URLs, `5 MiB` Groessenlimit, `5 s` Timeout und bewahrt `manual`- sowie `builtin`-Eintraege.
 - **Fail-Closed `/embed`-Framing:** `SecurityHeadersSubscriber` erlaubt `frame-ancestors 'self' <https-origins>` nur auf `/embed` (und `/embed/*`) und nur fuer syntaktisch gueltige `https://`-Origins aus `APP_EMBED_FRAME_ANCESTORS`. Ist die Variable leer, wird fail-closed `frame-ancestors 'none'` und `X-Frame-Options: DENY` gesetzt.
 - **Entfernbare `LegacyCompat`-Funktion (`LegacyBoardHmacVerifier`):** Historische Vorstands-HMAC-Links (`GET /check?code=...&token=...`) sind standardmaessig deaktiviert (`APP_LEGACY_COMPAT_BOARD_HMAC_ENABLED=0`, leeres `APP_LEGACY_COMPAT_HMAC_SECRET`). Nur bei expliziter Aktivierung gewaehrt ein zeitkonstant verifizierter 64-Hex-HMAC-SHA256 Einblick in `PermitStaffCheckDetails` (im UI als `Legacy-Vorstandslink` markiert).
+
+## Admin-Genehmigungsverwaltung, Zero-PII-Suche & Step-Up (Phase 3C)
+
+- **Zero-PII-in-URL bei Schnellsuche & Listenfilter:**
+  - `POST /permits/lookup` (`PermitLookupController`, CSRF `permit_lookup`) wertet Kennzeichen, Parzellennummern und Codes ausschliesslich aus dem `POST`-Body aus; in der Browser-URL stehen keinerlei Query-Parameter oder PII.
+  - `POST /permits/search` (`AdminPermitController`, CSRF `permit_list_search`) speichert den freien PII-Suchbegriff unter dem Session-Schluessel `AdminPermitController::SESSION_SEARCH_KEY` (`_kga_permits_search`) und leitet per HTTP `303 See Other` auf `/permits` (ausschliesslich mit nicht-personenbezogenen Strukturfiltern) zurueck. Bei `clear=1` oder leerem Query wird der Session-Schluessel geloescht.
+  - `PermitLookupService::resolveListSearchCriteria()` uebersetzt die Session-Suche in indizierte Abfragen (`plot_number`, `code`, `license_plate_blind_index`, `email_blind_index`); es findet **kein `SQL LIKE` auf verschluesselten Spalten** statt.
+- **Blind-Index-Resync bei Bearbeitungen:** `PermitAdminService::update()` berechnet `license_plate_blind_index` und `email_blind_index` bei jedem Speichervorgang ueber `BlindIndexInterface::compute()` neu und speichert geaenderte Klartext-PII ueber `DoctrineFieldEncryptionListener`.
+- **Step-Up-Durchsetzung fuer destruktive Aktionen:** `POST /permits/{id}/cancel` (`permits.suspend`, CSRF `permit_cancel_<id>`) und `POST /permits/{id}/anonymize` (`permits.manage`, CSRF `permit_anonymize_<id>`) rufen `StepUpGuardInterface::requireOrRedirect()` auf und leiten ohne gueltige Bestaetigung zu `/account/step-up` (mit Ruecksprungziel `/permits/{id}`) um.
+- **DSGVO-Anonymisierung:** `PermitAdminService::anonymize()` ruft `PermitLifecyclePolicy::assertCanAnonymize()` und `PermitEntity::applyAnonymization()` auf (`is_anonymized = true`, `anonymized_at` UTC, echtes `NULL` auf allen 8 verschluesselten PII-Spalten, beiden Blind-Indizes und `plot_number`). Weitere Mutationen auf anonymisierten Genehmigungen werden domain-seitig gesperrt.
+- **Nicht-PII-Audit-Ereignisse (`PermitAdminService`):** `permit.created_manual`, `permit.updated` (nur boolesche Flags `plate_changed`, `email_changed`, `plot_changed`), `permit.payment_updated` (`previous_status`, `new_status`, `paid_at_set`), `permit.suspended` (`has_reason: true`, kein Klartext-Sperrgrund), `permit.unsuspended`, `permit.archived`, `permit.cancelled`, `permit.anonymized` (`is_anonymized: true`).
+- **Response-Header (`/permits*`):** `SecurityHeadersSubscriber` erzwingt fuer das Praefix `/permits` strikt `Cache-Control: no-store, private`, `Pragma: no-cache`, `X-Frame-Options: DENY` und `frame-ancestors 'none'`; `GET /permits/{id}/pdf` setzt zusaetzlich `X-Content-Type-Options: nosniff` und `Content-Disposition: inline`.
 
 ## Keine Nutzerdaten (PII) in URLs / Query-Parametern
 

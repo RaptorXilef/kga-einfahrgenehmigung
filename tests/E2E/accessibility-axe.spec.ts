@@ -20,6 +20,9 @@ const AUTHENTICATED_ROUTES: readonly string[] = [
   '/account/security',
   '/account/step-up',
   '/system/audit-log',
+  '/permits',
+  '/permits/lookup',
+  '/permits/create',
 ];
 
 test.describe('WCAG 2.1 AA accessibility audit in Light and Dark Mode', () => {

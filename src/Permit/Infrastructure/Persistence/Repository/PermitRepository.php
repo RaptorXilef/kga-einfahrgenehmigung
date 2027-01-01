@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Permit\Infrastructure\Persistence\Repository;
 
 use App\Permit\Domain\PermitLifecycleState;
+use App\Permit\Domain\PermitPaymentStatus;
 use App\Permit\Infrastructure\Persistence\Entity\PermitEntity;
 use App\SharedKernel\Domain\PermitCode;
 use App\SharedKernel\Domain\PlotNumber;
@@ -154,10 +155,93 @@ final class PermitRepository extends ServiceEntityRepository
         return (int) $qb->getQuery()->getSingleScalarResult() > 0;
     }
 
+    /**
+     * Single indexed query matching either rotation-safe license plate blind indexes or exact permit code.
+     *
+     * @param list<string> $blindIndexes
+     *
+     * @return list<PermitEntity>
+     */
+    public function findByLicensePlateBlindIndexesOrCode(array $blindIndexes, ?PermitCode $code): array
+    {
+        if ($blindIndexes === [] && $code === null) {
+            return [];
+        }
+
+        $qb = $this->createQueryBuilder('p');
+        $orX = $qb->expr()->orX();
+
+        if ($blindIndexes !== []) {
+            $orX->add('p.licensePlateBlindIndex IN (:blindIndexes)');
+            $qb->setParameter('blindIndexes', $blindIndexes);
+        }
+
+        if ($code !== null) {
+            $orX->add('p.code = :code');
+            $qb->setParameter('code', $code->value());
+        }
+
+        /** @var list<PermitEntity> $permits */
+        $permits = $qb
+            ->where($orX)
+            ->orderBy('p.validUntil', 'DESC')
+            ->addOrderBy('p.createdAt', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $permits;
+    }
+
+    /**
+     * Single aggregate query for dashboard KPI summary (MariaDB/MySQL & SQLite compatible).
+     *
+     * @return array{activeToday: int, unpaidCount: int, suspendedCount: int, totalActive: int}
+     */
+    public function getDashboardSummary(\DateTimeImmutable $now): array
+    {
+        $todayBerlin = $now->setTimezone(AppTimezone::default())->format('Y-m-d');
+
+        $sql = <<<'SQL'
+            SELECT
+                COUNT(CASE WHEN lifecycle_state = :active THEN 1 END) AS total_active,
+                COUNT(CASE WHEN lifecycle_state = :active AND is_suspended = 0 AND valid_from <= :today AND valid_until >= :today THEN 1 END) AS active_today,
+                COUNT(CASE WHEN lifecycle_state = :active AND payment_status = :unpaid THEN 1 END) AS unpaid_count,
+                COUNT(CASE WHEN lifecycle_state = :active AND is_suspended = 1 THEN 1 END) AS suspended_count
+            FROM permits
+            SQL;
+
+        /** @var array<string, mixed>|false $row */
+        $row = $this->getEntityManager()->getConnection()->fetchAssociative($sql, [
+            'active' => PermitLifecycleState::ACTIVE->value,
+            'unpaid' => PermitPaymentStatus::UNPAID->value,
+            'today' => $todayBerlin,
+        ]);
+
+        if (!is_array($row)) {
+            return [
+                'activeToday' => 0,
+                'unpaidCount' => 0,
+                'suspendedCount' => 0,
+                'totalActive' => 0,
+            ];
+        }
+
+        return [
+            'activeToday' => is_numeric($row['active_today'] ?? null) ? (int) $row['active_today'] : 0,
+            'unpaidCount' => is_numeric($row['unpaid_count'] ?? null) ? (int) $row['unpaid_count'] : 0,
+            'suspendedCount' => is_numeric($row['suspended_count'] ?? null) ? (int) $row['suspended_count'] : 0,
+            'totalActive' => is_numeric($row['total_active'] ?? null) ? (int) $row['total_active'] : 0,
+        ];
+    }
+
     public function findPaginated(PermitListFilter $filter): PermitListPage
     {
         $page = max(1, $filter->page);
         $perPage = max(1, min(100, $filter->perPage));
+
+        if ($filter->forceEmpty) {
+            return new PermitListPage([], 0, $page, $perPage);
+        }
 
         $countQb = $this->createFilteredQueryBuilder($filter)
             ->select('COUNT(p.id)');
@@ -222,19 +306,77 @@ final class PermitRepository extends ServiceEntityRepository
                 ->setParameter('isAnonymized', $filter->isAnonymized);
         }
 
-        if ($filter->plotNumber !== null && trim($filter->plotNumber) !== '') {
-            $qb->andWhere('p.plotNumber = :plotNumber')
-                ->setParameter('plotNumber', trim($filter->plotNumber));
+        if ($filter->validityWindow !== null && $filter->referenceDate !== null) {
+            $berlinTz = AppTimezone::default();
+            $todayDate = new \DateTimeImmutable(
+                $filter->referenceDate->setTimezone($berlinTz)->format('Y-m-d').' 00:00:00',
+                $berlinTz,
+            );
+
+            if ($filter->validityWindow === 'current') {
+                $qb->andWhere('p.validFrom <= :refDate')
+                    ->andWhere('p.validUntil >= :refDate')
+                    ->setParameter('refDate', $todayDate, Types::DATE_IMMUTABLE);
+            } elseif ($filter->validityWindow === 'future') {
+                $qb->andWhere('p.validFrom > :refDate')
+                    ->setParameter('refDate', $todayDate, Types::DATE_IMMUTABLE);
+            } elseif ($filter->validityWindow === 'expired') {
+                $qb->andWhere('p.validUntil < :refDate')
+                    ->setParameter('refDate', $todayDate, Types::DATE_IMMUTABLE);
+            }
         }
 
-        if ($filter->code !== null && trim($filter->code) !== '') {
-            $qb->andWhere('p.code = :code')
-                ->setParameter('code', strtoupper(trim($filter->code)));
-        }
+        if ($filter->matchAnySearch) {
+            $orX = $qb->expr()->orX();
+            $hasAnySearch = false;
 
-        if ($filter->licensePlateBlindIndexes !== []) {
-            $qb->andWhere('p.licensePlateBlindIndex IN (:plateBlindIndexes)')
-                ->setParameter('plateBlindIndexes', $filter->licensePlateBlindIndexes);
+            if ($filter->plotNumber !== null && trim($filter->plotNumber) !== '') {
+                $orX->add('p.plotNumber = :plotNumber');
+                $qb->setParameter('plotNumber', trim($filter->plotNumber));
+                $hasAnySearch = true;
+            }
+
+            if ($filter->code !== null && trim($filter->code) !== '') {
+                $orX->add('p.code = :code');
+                $qb->setParameter('code', strtoupper(trim($filter->code)));
+                $hasAnySearch = true;
+            }
+
+            if ($filter->licensePlateBlindIndexes !== []) {
+                $orX->add('p.licensePlateBlindIndex IN (:plateBlindIndexes)');
+                $qb->setParameter('plateBlindIndexes', $filter->licensePlateBlindIndexes);
+                $hasAnySearch = true;
+            }
+
+            if ($filter->emailBlindIndexes !== []) {
+                $orX->add('p.emailBlindIndex IN (:emailBlindIndexes)');
+                $qb->setParameter('emailBlindIndexes', $filter->emailBlindIndexes);
+                $hasAnySearch = true;
+            }
+
+            if ($hasAnySearch) {
+                $qb->andWhere($orX);
+            }
+        } else {
+            if ($filter->plotNumber !== null && trim($filter->plotNumber) !== '') {
+                $qb->andWhere('p.plotNumber = :plotNumber')
+                    ->setParameter('plotNumber', trim($filter->plotNumber));
+            }
+
+            if ($filter->code !== null && trim($filter->code) !== '') {
+                $qb->andWhere('p.code = :code')
+                    ->setParameter('code', strtoupper(trim($filter->code)));
+            }
+
+            if ($filter->licensePlateBlindIndexes !== []) {
+                $qb->andWhere('p.licensePlateBlindIndex IN (:plateBlindIndexes)')
+                    ->setParameter('plateBlindIndexes', $filter->licensePlateBlindIndexes);
+            }
+
+            if ($filter->emailBlindIndexes !== []) {
+                $qb->andWhere('p.emailBlindIndex IN (:emailBlindIndexes)')
+                    ->setParameter('emailBlindIndexes', $filter->emailBlindIndexes);
+            }
         }
 
         return $qb;

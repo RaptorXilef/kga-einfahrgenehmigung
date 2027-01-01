@@ -7,11 +7,20 @@ namespace App\Tests\Functional\Performance;
 use App\Contracts\Audit\AuditActor;
 use App\Contracts\Audit\AuditEntry;
 use App\Contracts\Audit\AuditLoggerInterface;
+use App\Contracts\Crypto\BlindIndexInterface;
 use App\Identity\Domain\PermissionCatalog;
 use App\Identity\Domain\Username;
 use App\Identity\Infrastructure\Persistence\Entity\RoleEntity;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\Identity\Infrastructure\Security\SecurityUser;
+use App\Permit\Domain\PermitBlindIndexContext;
+use App\Permit\Domain\PermitLifecycleState;
+use App\Permit\Domain\PermitPaymentStatus;
+use App\Permit\Domain\VehicleType;
+use App\Permit\Infrastructure\Persistence\Entity\PermitEntity;
+use App\SharedKernel\Domain\LicensePlate;
+use App\SharedKernel\Domain\PlotNumber;
+use App\SharedKernel\Domain\Time\AppTimezone;
 use App\Tests\Functional\DatabaseWebTestCase;
 use App\Tests\Support\Doctrine\SqlQueryCounter;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -202,6 +211,98 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
             $auditQueriesWith2,
             $counter->getCount(),
             'Expected delta === 0 SQL queries on /system/audit-log when scaling from 2 to 8 entries.',
+        );
+
+        // Permit list (/permits) & quick lookup (POST /permits/lookup) scaling guard: 2 vs. 8 permits -> delta === 0!
+        /** @var BlindIndexInterface $blindIndex */
+        $blindIndex = static::getContainer()->get(BlindIndexInterface::class);
+        for ($i = 1; $i <= 2; ++$i) {
+            $this->entityManager->persist($this->makePermit($i, $blindIndex));
+        }
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $counter->start();
+        $this->client->request('GET', '/permits');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $permitsQueriesWith2 = $counter->getCount();
+        self::assertLessThanOrEqual(6, $permitsQueriesWith2);
+
+        $lookupFormCrawler = $this->client->request('GET', '/permits/lookup');
+        $lookupCsrf = (string) $lookupFormCrawler->filter('form[data-permit-lookup-form] input[name="_token"]')->attr('value');
+
+        $counter->start();
+        $this->client->request('POST', '/permits/lookup', [
+            '_token' => $lookupCsrf,
+            'mode' => 'plot',
+            'query' => '42',
+        ]);
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $lookupQueriesWith2 = $counter->getCount();
+        self::assertLessThanOrEqual(5, $lookupQueriesWith2);
+
+        // Scale from 2 to 8 permits on plot 42 -> delta MUST be 0 on both /permits and POST /permits/lookup!
+        for ($i = 3; $i <= 8; ++$i) {
+            $this->entityManager->persist($this->makePermit($i, $blindIndex));
+        }
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $counter->start();
+        $this->client->request('GET', '/permits');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame(
+            $permitsQueriesWith2,
+            $counter->getCount(),
+            'Expected delta === 0 SQL queries on /permits when scaling from 2 to 8 permits.',
+        );
+
+        $counter->start();
+        $this->client->request('POST', '/permits/lookup', [
+            '_token' => $lookupCsrf,
+            'mode' => 'plot',
+            'query' => '42',
+        ]);
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame(
+            $lookupQueriesWith2,
+            $counter->getCount(),
+            'Expected delta === 0 SQL queries on POST /permits/lookup when scaling from 2 to 8 permits.',
+        );
+    }
+
+    private function makePermit(int $index, BlindIndexInterface $blindIndex): PermitEntity
+    {
+        $tz = AppTimezone::default();
+        $plate = LicensePlate::fromString(sprintf('B-NP %d', 100 + $index));
+        $plot = PlotNumber::fromString('42');
+
+        return new PermitEntity(
+            id: Uuid::v4()->toRfc4122(),
+            code: sprintf('NP3C%04d', $index),
+            lifecycleState: PermitLifecycleState::ACTIVE,
+            paymentStatus: PermitPaymentStatus::PAID,
+            templateKey: 'std_7',
+            vehicleType: VehicleType::PKW,
+            purpose: 'Lieferung',
+            validFrom: new \DateTimeImmutable('2026-07-10', $tz),
+            validUntil: new \DateTimeImmutable('2026-07-20', $tz),
+            priceCents: 300,
+            firstName: 'NPlus',
+            lastName: 'Permit'.$index,
+            email: null,
+            phone: null,
+            company: null,
+            licensePlate: $plate->toDisplay(),
+            internalComment: null,
+            plotNumber: $plot->toNormalized(),
+            licensePlateBlindIndex: $blindIndex->compute(PermitBlindIndexContext::LICENSE_PLATE, $plate->toNormalized()),
+            emailBlindIndex: null,
+            now: $this->clock->now(),
         );
     }
 

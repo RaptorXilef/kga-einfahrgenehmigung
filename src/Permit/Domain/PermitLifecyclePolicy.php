@@ -54,6 +54,28 @@ final readonly class PermitLifecyclePolicy
         }
     }
 
+    public function assertCanMarkUnpaid(
+        PermitLifecycleState $state,
+        PermitPaymentStatus $paymentStatus,
+        bool $isAnonymized,
+    ): void {
+        if ($isAnonymized) {
+            throw new PermitDomainException('Anonymisierte Genehmigungen koennen nicht als offen markiert werden.');
+        }
+
+        if ($state === PermitLifecycleState::CANCELLED) {
+            throw new PermitDomainException('Stornierte Genehmigungen koennen nicht als offen markiert werden.');
+        }
+
+        if ($paymentStatus === PermitPaymentStatus::UNPAID) {
+            throw new PermitDomainException('Zahlung der Genehmigung ist bereits als offen markiert.');
+        }
+
+        if ($paymentStatus === PermitPaymentStatus::FREE) {
+            throw new PermitDomainException('Kostenfreie Genehmigungen koennen nicht als offen markiert werden.');
+        }
+    }
+
     public function assertCanWaivePayment(
         PermitLifecycleState $state,
         PermitPaymentStatus $paymentStatus,

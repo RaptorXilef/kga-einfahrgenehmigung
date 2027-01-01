@@ -1,0 +1,243 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Genehmigungen - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}Genehmigungen{% endblock %}
+
+{% block content %}
+  {% set base_filter_params = {} %}
+  {% if filters.lifecycle_state != '' %}
+    {% set base_filter_params = base_filter_params|merge({lifecycle_state: filters.lifecycle_state}) %}
+  {% endif %}
+  {% if filters.payment_status != '' %}
+    {% set base_filter_params = base_filter_params|merge({payment_status: filters.payment_status}) %}
+  {% endif %}
+  {% if filters.vehicle_type != '' %}
+    {% set base_filter_params = base_filter_params|merge({vehicle_type: filters.vehicle_type}) %}
+  {% endif %}
+  {% if filters.validity != '' and filters.validity != 'all' %}
+    {% set base_filter_params = base_filter_params|merge({validity: filters.validity}) %}
+  {% endif %}
+
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Einfahrgenehmigungen</h1>
+      <p class="page-subtitle">Uebersicht aller aktiven, zukuenftigen, abgelaufenen und archivierten Genehmigungen.</p>
+    </div>
+
+    <div class="filter-actions">
+      <a href="{{ path('app_permits_lookup') }}" class="btn btn-secondary">Kennzeichen &amp; Parzelle</a>
+      {% if can_create %}
+        <a href="{{ path('app_permits_create') }}" class="btn btn-primary">Neu anlegen</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <section class="card toolbar-card stack-form" aria-label="Genehmigungen suchen und filtern">
+    <form method="post" action="{{ path('app_permits_search') }}" class="filter-bar" data-permit-list-search-form>
+      <input type="hidden" name="_token" value="{{ csrf_token('permit_list_search') }}">
+      <input type="hidden" name="lifecycle_state" value="{{ filters.lifecycle_state }}">
+      <input type="hidden" name="payment_status" value="{{ filters.payment_status }}">
+      <input type="hidden" name="vehicle_type" value="{{ filters.vehicle_type }}">
+      <input type="hidden" name="validity" value="{{ filters.validity }}">
+
+      <div class="form-field filter-field-grow">
+        <div class="audit-meta-row">
+          <label for="permits-search-query" class="form-label">
+            Datenschutz-Suche (Kennzeichen, Parzelle, E-Mail oder Code)
+          </label>
+          {{ include('_partials/_info_tip.html.twig', {
+            id: 'permits-search-privacy-tip',
+            label: 'Hinweis zur Datenschutz-Suche',
+            text: 'Die Suche wird per POST in Ihrer Sitzung gespeichert und erscheint nicht in der Browser-URL oder im Verlauf.',
+          }, with_context: false) }}
+        </div>
+        <input
+          id="permits-search-query"
+          name="query"
+          type="text"
+          value="{{ active_search }}"
+          class="form-input"
+          placeholder="z. B. B-AB 1234, 42, person@example.test oder ZM-..."
+          maxlength="180"
+          autocomplete="off"
+        >
+      </div>
+
+      <div class="filter-actions">
+        <button type="submit" class="btn btn-primary">Suchen</button>
+        {% if active_search != '' %}
+          <button type="submit" name="clear" value="1" class="btn btn-secondary">Suche zuruecksetzen</button>
+        {% endif %}
+      </div>
+    </form>
+
+    {% if active_search != '' %}
+      <p class="form-hint" role="status">
+        Aktive Sitzungssuche: <strong>{{ active_search }}</strong> (nicht in der URL enthalten).
+      </p>
+    {% endif %}
+
+    <hr class="search-divider">
+
+    <form method="get" action="{{ path('app_permits_index') }}" class="filter-bar">
+      <div class="form-field">
+        <label for="permits-filter-lifecycle" class="form-label">Status</label>
+        <select id="permits-filter-lifecycle" name="lifecycle_state" class="form-input">
+          <option value="">Alle Status</option>
+          {% for state in lifecycle_states %}
+            <option value="{{ state.value }}"{% if filters.lifecycle_state == state.value %} selected{% endif %}>{{ state.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="permits-filter-payment" class="form-label">Zahlung</label>
+        <select id="permits-filter-payment" name="payment_status" class="form-input">
+          <option value="">Alle Zahlungsstatus</option>
+          {% for status in payment_statuses %}
+            <option value="{{ status.value }}"{% if filters.payment_status == status.value %} selected{% endif %}>{{ status.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="permits-filter-vehicle" class="form-label">Fahrzeugtyp</label>
+        <select id="permits-filter-vehicle" name="vehicle_type" class="form-input">
+          <option value="">Alle Fahrzeuge</option>
+          {% for vehicle in vehicle_types %}
+            <option value="{{ vehicle.value }}"{% if filters.vehicle_type == vehicle.value %} selected{% endif %}>{{ vehicle.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="permits-filter-validity" class="form-label">Zeitraum</label>
+        <select id="permits-filter-validity" name="validity" class="form-input">
+          <option value="all"{% if filters.validity == '' or filters.validity == 'all' %} selected{% endif %}>Alle Zeitraeume</option>
+          <option value="current"{% if filters.validity == 'current' %} selected{% endif %}>Aktuell gueltig</option>
+          <option value="future"{% if filters.validity == 'future' %} selected{% endif %}>Zukuenftig</option>
+          <option value="expired"{% if filters.validity == 'expired' %} selected{% endif %}>Abgelaufen</option>
+        </select>
+      </div>
+
+      <div class="filter-actions">
+        <button type="submit" class="btn btn-secondary">Filtern</button>
+        {% if has_structural_filters %}
+          <a href="{{ path('app_permits_index') }}" class="btn btn-secondary">Filter zuruecksetzen</a>
+        {% endif %}
+      </div>
+    </form>
+  </section>
+
+  <section class="card table-card" aria-labelledby="permits-table-heading">
+    <h2 id="permits-table-heading" class="sr-only">Liste der Einfahrgenehmigungen</h2>
+
+    {% if rows is empty %}
+      <p class="empty-state">Keine Genehmigungen fuer die gewaehlten Filter oder Suchkriterien gefunden.</p>
+    {% else %}
+      <div class="table-wrap">
+        <table class="responsive-table data-table">
+          <thead>
+            <tr>
+              <th scope="col">Code &amp; Vorlage</th>
+              <th scope="col">Parzelle</th>
+              <th scope="col">Kennzeichen / Fahrzeug</th>
+              <th scope="col">Zeitraum</th>
+              <th scope="col">Inhaber</th>
+              <th scope="col">Status</th>
+              <th scope="col">Zahlung</th>
+              <th scope="col">Aktionen</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              {% set permit = row.permit %}
+              {% set check_status = row.check_result.status.value %}
+              {% set status_badge = check_status == 'valid'
+                ? 'badge-success'
+                : (check_status in ['rest_time', 'future', 'unpaid'] ? 'badge-warning' : 'badge-danger') %}
+              {% set payment_badge = permit.paymentStatus.isSettled ? 'badge-success' : 'badge-warning' %}
+
+              <tr>
+                <td data-label="Code &amp; Vorlage">
+                  <div class="audit-actor-cell">
+                    <a href="{{ path('app_permits_show', {id: permit.id}) }}" class="summary-link tabular-nums">{{ permit.code }}</a>
+                    <span class="form-hint">{{ row.template_label }}</span>
+                  </div>
+                </td>
+                <td data-label="Parzelle" class="tabular-nums">
+                  {{ permit.plotNumber ?? '-' }}
+                </td>
+                <td data-label="Kennzeichen / Fahrzeug">
+                  <div class="audit-actor-cell">
+                    <span class="audit-actor-name">{{ row.plate_display }}</span>
+                    <span class="form-hint">{{ permit.vehicleType.label }}</span>
+                  </div>
+                </td>
+                <td data-label="Zeitraum" class="tabular-nums">
+                  {{ permit.validFrom|date('d.m.Y', app_timezone) }} - {{ permit.validUntil|date('d.m.Y', app_timezone) }}
+                </td>
+                <td data-label="Inhaber">
+                  <div class="audit-actor-cell">
+                    <span>{{ permit.isAnonymized ? 'Anonymisiert' : (permit.fullName ?? '-') }}</span>
+                    {% if row.email_display is not null %}
+                      <span class="form-hint">{{ row.email_display }}</span>
+                    {% endif %}
+                  </div>
+                </td>
+                <td data-label="Status">
+                  <div class="audit-meta-row">
+                    <span class="badge {{ status_badge }}">{{ row.check_result.status.label }}</span>
+                    {% if permit.isAnonymized %}
+                      <span class="badge badge-neutral">Anonymisiert</span>
+                    {% endif %}
+                  </div>
+                </td>
+                <td data-label="Zahlung">
+                  <div class="audit-actor-cell">
+                    <span class="badge {{ payment_badge }}">{{ permit.paymentStatus.label }}</span>
+                    <span class="form-hint tabular-nums">{{ row.price_formatted }}</span>
+                  </div>
+                </td>
+                <td data-label="Aktionen">
+                  <div class="filter-actions">
+                    <a href="{{ path('app_permits_show', {id: permit.id}) }}" class="btn btn-secondary btn-sm">Details</a>
+                    {% if can_print %}
+                      <a href="{{ path('app_permits_pdf', {id: permit.id}) }}" class="btn btn-secondary btn-sm">PDF</a>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <nav class="pagination" aria-label="Seitennavigation">
+        <p class="pagination-meta tabular-nums">
+          Seite {{ current_page }} von {{ total_pages }} ({{ total_entries }} {{ total_entries == 1 ? 'Genehmigung' : 'Genehmigungen' }})
+        </p>
+        {% if total_pages > 1 %}
+          <div class="pagination-actions">
+            {% if current_page > 1 %}
+              <a
+                href="{{ path('app_permits_index', base_filter_params|merge({page: current_page - 1})) }}"
+                class="btn btn-secondary btn-sm"
+              >
+                Zurueck
+              </a>
+            {% endif %}
+            {% if current_page < total_pages %}
+              <a
+                href="{{ path('app_permits_index', base_filter_params|merge({page: current_page + 1})) }}"
+                class="btn btn-secondary btn-sm"
+              >
+                Weiter
+              </a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </nav>
+    {% endif %}
+  </section>
+{% endblock %}

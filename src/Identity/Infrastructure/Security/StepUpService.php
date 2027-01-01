@@ -6,13 +6,14 @@ namespace App\Identity\Infrastructure\Security;
 
 use App\Identity\Domain\SafeRedirectPath;
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Infrastructure\Security\StepUpGuardInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\FlashBagAwareSessionInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
-final readonly class StepUpService
+final readonly class StepUpService implements StepUpGuardInterface
 {
     public const string SESSION_STEP_UP_AT_KEY = '_kga_step_up_at';
 

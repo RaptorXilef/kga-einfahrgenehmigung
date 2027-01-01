@@ -14,9 +14,87 @@
         {% endif %}
       </p>
     </div>
+
+    {% if can_create_permits %}
+      <a href="{{ path('app_permits_create') }}" class="btn btn-primary">Neue Genehmigung</a>
+    {% endif %}
   </header>
 
+  {% if can_view_permits %}
+    <section class="card quick-lookup-card section-gap" aria-labelledby="dashboard-quick-lookup-heading">
+      <div class="card-title-row">
+        <div>
+          <h2 id="dashboard-quick-lookup-heading" class="card-title">Schnellsuche: Kennzeichen &lt;-&gt; Parzelle</h2>
+          <p class="card-text">
+            Finden Sie sofort die zugehoerige Parzelle zu einem Kennzeichen oder alle gemeldeten Fahrzeuge einer Parzelle.
+          </p>
+        </div>
+        {{ include('_partials/_info_tip.html.twig', {
+          id: 'dashboard-lookup-privacy-tip',
+          label: 'Datenschutzhinweis zur Schnellsuche',
+          text: 'Die Schnellsuche uebertraegt Kennzeichen und Parzellennummern ausschliesslich per geschuetztem POST. Es erscheinen keine personenbezogenen Daten in der Browser-Adresszeile oder in Zugriffsprotokollen.',
+        }, with_context: false) }}
+      </div>
+
+      <form method="post" action="{{ path('app_permits_lookup_submit') }}" class="filter-bar" data-dashboard-lookup-form>
+        <input type="hidden" name="_token" value="{{ csrf_token('permit_lookup') }}">
+
+        <div class="form-field">
+          <label for="dashboard-lookup-mode" class="form-label">Suchrichtung</label>
+          <select id="dashboard-lookup-mode" name="mode" class="form-input">
+            <option value="auto" selected>Automatisch erkennen</option>
+            <option value="plate">Kennzeichen -&gt; Parzelle</option>
+            <option value="plot">Parzelle -&gt; Kennzeichen</option>
+            <option value="code">Genehmigungscode</option>
+          </select>
+        </div>
+
+        <div class="form-field filter-field-grow">
+          <label for="dashboard-lookup-query" class="form-label">Kennzeichen, Parzelle oder Code</label>
+          <input
+            id="dashboard-lookup-query"
+            name="query"
+            type="text"
+            class="form-input"
+            placeholder="z. B. B-AB 1234, 42 oder ZM-..."
+            maxlength="60"
+            autocomplete="off"
+            required
+          >
+        </div>
+
+        <div class="filter-actions">
+          <button type="submit" class="btn btn-primary">Suchen</button>
+          <a href="{{ path('app_permits_lookup') }}" class="btn btn-secondary">Zur Vollsuche</a>
+        </div>
+      </form>
+    </section>
+  {% endif %}
+
   <section class="summary-grid" aria-label="Kennzahlen">
+    {% if permit_stats is not null %}
+      <article class="card summary-card">
+        <p class="summary-label">Heute gueltig</p>
+        <p class="summary-value tabular-nums">{{ permit_stats.activeToday }}</p>
+        <p class="summary-hint">Aktive, nicht gesperrte Genehmigungen fuer den heutigen Tag (gesamt aktiv: {{ permit_stats.totalActive }}).</p>
+        <a href="{{ path('app_permits_index', {lifecycle_state: 'active', validity: 'current'}) }}" class="summary-link">Aktive Genehmigungen</a>
+      </article>
+
+      <article class="card summary-card">
+        <p class="summary-label">Offene Zahlungen</p>
+        <p class="summary-value tabular-nums">{{ permit_stats.unpaidCount }}</p>
+        <p class="summary-hint">Aktive Genehmigungen mit noch ausstehendem Zahlungseingang.</p>
+        <a href="{{ path('app_permits_index', {lifecycle_state: 'active', payment_status: 'unpaid'}) }}" class="summary-link">Offene anzeigen</a>
+      </article>
+
+      <article class="card summary-card">
+        <p class="summary-label">Gesperrte Genehmigungen</p>
+        <p class="summary-value tabular-nums">{{ permit_stats.suspendedCount }}</p>
+        <p class="summary-hint">Voruebergehend gesperrte Einfahrgenehmigungen im Bestand.</p>
+        <a href="{{ path('app_permits_index', {lifecycle_state: 'active'}) }}" class="summary-link">Genehmigungen pruefen</a>
+      </article>
+    {% endif %}
+
     {% if stats.users_total is not null %}
       <article class="card summary-card">
         <p class="summary-label">Benutzerkonten</p>
@@ -41,13 +119,5 @@
       <p class="summary-hint">Aktive Einzelberechtigungen ueber Rolle und eventuelle Direktrechte.</p>
       <a href="{{ path('app_profile') }}" class="summary-link">Profil &amp; Sicherheit</a>
     </article>
-  </section>
-
-  <section class="card notice-card" aria-labelledby="upcoming-permits-heading">
-    <h2 id="upcoming-permits-heading" class="card-title">Schnellsuche fuer Einfahrgenehmigungen</h2>
-    <p class="card-text">
-      Die Schnellsuche nach Kennzeichen und Parzelle sowie die Antrags- und Ausweisverwaltung folgen im naechsten
-      Ausbauschritt (Phase 3). Alle internen Konten, Rollen und Berechtigungen sind bereits produktiv aktiv.
-    </p>
   </section>
 {% endblock %}

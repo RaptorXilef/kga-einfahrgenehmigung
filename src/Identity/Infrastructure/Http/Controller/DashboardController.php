@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http\Controller;
 
+use App\Contracts\Permit\PermitDashboardStatsProviderInterface;
 use App\Identity\Domain\PermissionCatalog;
 use App\Identity\Infrastructure\Persistence\Repository\RoleRepository;
 use App\Identity\Infrastructure\Persistence\Repository\UserRepository;
@@ -17,6 +18,7 @@ final class DashboardController extends AbstractController
     public function __construct(
         private readonly UserRepository $userRepository,
         private readonly RoleRepository $roleRepository,
+        private readonly PermitDashboardStatsProviderInterface $permitDashboardStatsProvider,
     ) {
     }
 
@@ -30,9 +32,15 @@ final class DashboardController extends AbstractController
 
         $canManageUsers = $this->isGranted(PermissionCatalog::SYSTEM_USERS_MANAGE);
         $canManageRoles = $this->isGranted(PermissionCatalog::SYSTEM_ROLES_MANAGE);
+        $canViewPermits = $this->isGranted(PermissionCatalog::PERMITS_VIEW);
+        $canCreatePermits = $this->isGranted(PermissionCatalog::PERMITS_CREATE);
+        $permitStats = $canViewPermits ? $this->permitDashboardStatsProvider->getSummary() : null;
 
         return $this->render('identity/dashboard.html.twig', [
             'current_user' => $user,
+            'can_view_permits' => $canViewPermits,
+            'can_create_permits' => $canCreatePermits,
+            'permit_stats' => $permitStats,
             'stats' => [
                 'users_total' => $canManageUsers ? $this->userRepository->countAll() : null,
                 'users_active' => $canManageUsers ? $this->userRepository->countActive() : null,

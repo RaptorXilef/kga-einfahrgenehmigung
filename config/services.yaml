@@ -51,7 +51,10 @@ services:
     App\Contracts\Crypto\SecretEncryptorInterface: '@App\SharedKernel\Infrastructure\Crypto\Aes256GcmSecretEncryptor'
     App\Contracts\Crypto\BlindIndexInterface: '@App\SharedKernel\Infrastructure\Crypto\HmacBlindIndexService'
     App\Contracts\Audit\AuditLoggerInterface: '@App\System\Infrastructure\Audit\DoctrineAuditLogger'
+    App\Contracts\Audit\CurrentAuditActorProviderInterface: '@App\Identity\Infrastructure\Security\SecurityAuditActorProvider'
+    App\Contracts\Permit\PermitDashboardStatsProviderInterface: '@App\Permit\Infrastructure\Persistence\PermitDashboardStatsProvider'
     App\Contracts\Reporting\PermitPdfRendererInterface: '@App\Reporting\Infrastructure\Pdf\PermitPdfRenderer'
+    App\SharedKernel\Infrastructure\Security\StepUpGuardInterface: '@App\Identity\Infrastructure\Security\StepUpService'
     App\Permit\Infrastructure\AntiSpam\DnsMxCheckerInterface: '@App\Permit\Infrastructure\AntiSpam\PhpDnsMxChecker'
 
     App\Permit\Domain\PermitTemplateCatalog: ~

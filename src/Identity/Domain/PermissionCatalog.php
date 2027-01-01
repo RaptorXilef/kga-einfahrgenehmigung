@@ -10,6 +10,15 @@ final class PermissionCatalog
     public const string SUPERADMIN_ATTRIBUTE = 'SUPERADMIN';
 
     public const string ADMIN_ACCESS = 'admin.access';
+    public const string PERMITS_MANAGE = 'permits.manage';
+    public const string PERMITS_VIEW = 'permits.view';
+    public const string PERMITS_CREATE = 'permits.create';
+    public const string PERMITS_SUSPEND = 'permits.suspend';
+    public const string PERMITS_PRINT = 'permits.print';
+    public const string FINANCE_MARK_PAID = 'finance.mark_paid';
+    public const string PRIVACY_EMAILS_VIEW = 'privacy.emails.view';
+    public const string PRIVACY_FINANCE_VIEW = 'privacy.finance.view';
+    public const string TEMPLATE_MANAGE = 'template.manage';
     public const string SYSTEM_USERS_MANAGE = 'system.users.manage';
     public const string SYSTEM_ROLES_MANAGE = 'system.roles.manage';
     public const string SYSTEM_MANAGE = 'system.manage';
@@ -44,15 +53,15 @@ final class PermissionCatalog
 
             // Genehmigungen
             new PermissionDefinition(
-                key: 'permits.manage',
+                key: self::PERMITS_MANAGE,
                 group: 'Genehmigungen',
                 label: 'Vollzugriff auf Genehmigungen (Sammelrecht)',
                 hint: 'Umfasst alle Genehmigungsrechte inkl. Ansehen, Ausstellen, Sperren, Drucken und Exportieren.',
                 impliedKeys: [
-                    'permits.view',
-                    'permits.create',
-                    'permits.suspend',
-                    'permits.print',
+                    self::PERMITS_VIEW,
+                    self::PERMITS_CREATE,
+                    self::PERMITS_SUSPEND,
+                    self::PERMITS_PRINT,
                     'permits.export.active',
                     'permits.export.future',
                     'permits.export.active_future',
@@ -61,25 +70,25 @@ final class PermissionCatalog
                 ],
             ),
             new PermissionDefinition(
-                key: 'permits.view',
+                key: self::PERMITS_VIEW,
                 group: 'Genehmigungen',
                 label: 'Alle Genehmigungen ansehen',
                 hint: 'Erlaubt die Suche und Einsicht bestehender Einfahrgenehmigungen.',
             ),
             new PermissionDefinition(
-                key: 'permits.create',
+                key: self::PERMITS_CREATE,
                 group: 'Genehmigungen',
                 label: 'Genehmigungen manuell ausstellen',
                 hint: 'Erlaubt das manuelle Anlegen neuer Genehmigungen fuer Parzellen und Besucher.',
             ),
             new PermissionDefinition(
-                key: 'permits.suspend',
+                key: self::PERMITS_SUSPEND,
                 group: 'Genehmigungen',
                 label: 'Genehmigungen sperren und entsperren',
                 hint: 'Erlaubt das voruebergehende oder dauerhafte Sperren sowie Reaktivieren von Genehmigungen.',
             ),
             new PermissionDefinition(
-                key: 'permits.print',
+                key: self::PERMITS_PRINT,
                 group: 'Genehmigungen',
                 label: 'Genehmigungen drucken und als PDF speichern',
                 hint: 'Erlaubt den Abruf druckfaehiger PDF-Ausweise mit QR-Code.',
@@ -117,7 +126,7 @@ final class PermissionCatalog
 
             // Vorlagen
             new PermissionDefinition(
-                key: 'template.manage',
+                key: self::TEMPLATE_MANAGE,
                 group: 'Vorlagen',
                 label: 'Alle Ausstellungsvorlagen nutzen (Sammelrecht)',
                 hint: 'Schaltet alle Standard-, Dauerkarten- und Spezialvorlagen fuer die Ausstellung frei.',
@@ -241,7 +250,7 @@ final class PermissionCatalog
                 hint: 'Umfasst Zahlungsuebersicht, Bestaetigungen, Kontoauszugs-Importe, Mollie und Kassen-Exporte.',
                 impliedKeys: [
                     'finance.view',
-                    'finance.mark_paid',
+                    self::FINANCE_MARK_PAID,
                     'finance.bank_import',
                     'finance.camt_import',
                     'finance.mollie.manage',
@@ -255,7 +264,7 @@ final class PermissionCatalog
                 hint: 'Erlaubt die Einsicht offener und bezahlter Gebuehren.',
             ),
             new PermissionDefinition(
-                key: 'finance.mark_paid',
+                key: self::FINANCE_MARK_PAID,
                 group: 'Finanzen',
                 label: 'Zahlungen manuell bestaetigen',
                 hint: 'Erlaubt das manuelle Verbuchen eingegangener Bar- oder Ueberweisungszahlungen.',
@@ -309,13 +318,13 @@ final class PermissionCatalog
 
             // Datenschutz
             new PermissionDefinition(
-                key: 'privacy.finance.view',
+                key: self::PRIVACY_FINANCE_VIEW,
                 group: 'Datenschutz',
                 label: 'Betraege und Umsaetze unverschleiert anzeigen',
                 hint: 'Ohne dieses Recht werden sensible Finanzsummen in Uebersichten maskiert.',
             ),
             new PermissionDefinition(
-                key: 'privacy.emails.view',
+                key: self::PRIVACY_EMAILS_VIEW,
                 group: 'Datenschutz',
                 label: 'E-Mail-Adressen im Klartext anzeigen',
                 hint: 'Ohne dieses Recht werden E-Mail-Adressen von Antragstellern gekuerzt dargestellt.',
