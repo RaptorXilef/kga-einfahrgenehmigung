@@ -83,7 +83,7 @@ Die gewaehlte Einstellung wird sofort uebernommen und fuer kuenftige Besuche im 
 Nach der Anmeldung landen Sie auf der **Startseite** (`/dashboard`). Je nach Berechtigungen Ihrer Rolle erhalten Sie dort:
 
 - Eine kompakte Begruessung mit Ihrem Benutzernamen und Ihrer aktuellen Rollenbezeichnung.
-- Fuer Konten mit `permits.view`: die prominente **Schnellsuche: Kennzeichen <-> Parzelle** (per geschuetztem `POST` ohne Suchbegriffe in der Browser-URL) sowie drei tagesaktuelle Genehmigungs-Kennzahlenkarten (**Heute gueltig**, **Offene Zahlungen**, **Gesperrt**). Mit `permits.create` erscheint zusaetzlich die direkte Schaltflaeche **Neue Genehmigung**.
+- Fuer Konten mit `permits.view`: die prominente **Schnellsuche: Kennzeichen <-> Parzelle** (per geschuetztem `POST` ohne Suchbegriffe in der Browser-URL) sowie drei tagesaktuelle Genehmigungs-Kennzahlenkarten (**Heute gueltig**, **Offene Zahlungen**, **Gesperrt**). Mit `finance.view` fuehrt der Link auf der Karte **Offene Zahlungen** direkt zu **Zur Finanzverwaltung** (`/finance?status=unpaid`); ohne `finance.view` oeffnet **Offene anzeigen** die gefilterte Liste unter `/permits`. Mit `permits.create` erscheint zusaetzlich die direkte Schaltflaeche **Neue Genehmigung**.
 - Kennzahlenkarten zu **Benutzerkonten** (gesamt und aktiv, nur mit Recht `system.users.manage`), **Rollen** (gesamt, nur mit Recht `system.roles.manage`) sowie der Anzahl Ihrer **wirksamen Berechtigungen**.
 - Direkte Einstiegskarten zu den fuer Sie freigegebenen Bereichen (z. B. Genehmigungsverwaltung, Benutzerverwaltung, Rollen & Rechte, Mein Profil). Details zur Genehmigungsverwaltung finden Sie im Kapitel [06 - Genehmigungsverwaltung und Schnellsuche](./06-genehmigungsverwaltung-und-schnellsuche.md).
 

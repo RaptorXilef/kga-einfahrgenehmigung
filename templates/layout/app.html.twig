@@ -13,6 +13,7 @@
   {% set can_view_vouchers = is_granted('vouchers.view') %}
   {% set can_create_vouchers = is_granted('vouchers.create') %}
   {% set show_vouchers_group = can_view_vouchers or can_create_vouchers %}
+  {% set can_view_finance = is_granted('finance.view') %}
   {% set can_manage_users = is_granted('system.users.manage') %}
   {% set can_manage_roles = is_granted('system.roles.manage') %}
   {% set can_view_audit = is_granted('system.audit.view') %}
@@ -181,6 +182,32 @@
                   </a>
                 </li>
               {% endif %}
+            </ul>
+          </div>
+        {% endif %}
+
+        {% if can_view_finance %}
+          <div class="nav-group">
+            <p class="nav-group-label">Finanzen</p>
+            <ul class="nav-list">
+              <li>
+                <a
+                  href="{{ path('app_finance_index') }}"
+                  class="nav-link{{ current_route starts with 'app_finance' ? ' is-active' : '' }}"
+                  {% if current_route starts with 'app_finance' %}aria-current="page"{% endif %}
+                  title="Finanzen und Umsaetze"
+                >
+                  <span class="nav-link-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M4 19h16" />
+                      <rect x="6" y="11" width="3" height="8" rx="0.5" />
+                      <rect x="11" y="7" width="3" height="12" rx="0.5" />
+                      <rect x="16" y="4" width="3" height="15" rx="0.5" />
+                    </svg>
+                  </span>
+                  <span class="nav-link-label">Finanzen</span>
+                </a>
+              </li>
             </ul>
           </div>
         {% endif %}

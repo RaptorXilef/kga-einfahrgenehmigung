@@ -147,6 +147,8 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
             '/roles',
             '/avatars',
             '/system',
+            '/finance',
+            '/reports',
         ];
 
         foreach ($sensitivePrefixes as $prefix) {

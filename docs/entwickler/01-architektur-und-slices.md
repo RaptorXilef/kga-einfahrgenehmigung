@@ -105,18 +105,39 @@ Damit `Permit` und `Voucher` vollstaendig ohne direkte Slice-Abhaengigkeiten koo
   - Dadurch kann `AdminVoucherController` Vorlagenbeschraenkungen validieren und im Dropdown anzeigen, ohne `src/Permit/Domain/` direkt zu referenzieren.
 - **Routen & DI (`config/routes.yaml`, `config/services.yaml`):** Neue Ressourcen-Gruppe `controllers_voucher` fuer `src/Voucher/Infrastructure/Http/Controller/`. Die reinen Domain-Services `VoucherDiscountCalculator` und `VoucherCodeGenerator` werden explizit fuer DI registriert.
 
+## Cross-Slice-Ports fuer Finanzen, Auswertungen & `ReportingDomain` (Phase 5A)
+
+Um `Finance`, `Permit` und `Reporting` ohne direkte Slice-Querverweise (**0 Deptrac-Verstoesse**) zusammenzufuehren, wurden ein reiner Domain-Layer, ein neuer Finance-Port sowie ein CSV-Export-Port eingefuehrt:
+
+- **Neuer reiner Domain-Layer `ReportingDomain` (`src/Reporting/Domain/.*`):**
+  - Vollstaendig frei von Symfony- und Doctrine-Abhaengigkeiten (`config/services.yaml` schliesst `../src/Reporting/Domain/` vom Autowiring aus und registriert `RevenueAnalyticsCalculator`, `RevenueChartViewBuilder` und `CsvFormulaSanitizer` explizit).
+  - `Reporting` schliesst `src/Reporting/Domain/.*` per `must_not` explizit aus und darf auf `ReportingDomain` zugreifen.
+  - `Finance` darf neben `FinanceDomain` explizit auf `ReportingDomain` zugreifen (fuer `RevenueAnalyticsCalculator`, `RevenueChartViewBuilder` und `EmailMasker`).
+- **Finance-Port (`src/Contracts/Finance/`):**
+  - `FinancePermitPortInterface`: Definiert `findListPage()`, `findRevenueRowsForYears()`, `findOpenReceivablesSummary()`, `findByIdForFinance()`, `findDueForReminder()`, `findForCsvExport()`, `markAsPaid()` und `recordReminderSent()`. In `config/services.yaml` an `App\Permit\Infrastructure\Finance\PermitFinanceAdapter` gebunden.
+  - `FinanceListFilterDto`: Normalisiert Strukturfilter (`year`, `status`: `unpaid|overdue|paid|waived|all`, `page`, `perPage` `1..100`, Default `25`).
+  - `FinanceListPageDto`: Paginiertes Ergebnis (`items`, `total`, `page`, `perPage`, `totalPages`).
+  - `FinancePermitRecordDto`: Unveraenderliches `readonly`-DTO fuer Tabellenzeilen, Erinnerungsmails, Dialoge und CSV-Exporte (inkl. `sepaReference`, `overdueLevel`, `canSendReminder`, `isAnonymized`, `plotNumberDisplay`, `licensePlateDisplay`, `isSuspended`).
+  - `FinanceRevenueRowDto`: Schlankes, nicht-PII-Projektions-DTO (`paidAt`, `createdAt`, `priceCents`, `discountCents`, `paymentStatus`, `lifecycleState`, `templateKey`, `templateLabel`, `vehicleType`, `vehicleTypeLabel`) fuer zeitzonensichere Umsatzaggregationen ohne Entschluesselung.
+  - `FinanceOperationException`: Fachliche Runtime-Exception fuer abgelehnte Buchungs- oder Erinnerungsaktionen.
+- **CSV-Export-Port (`src/Contracts/Reporting/FinanceCsvExporterInterface.php`):** Definiert `SCOPE_PAID` (`paid`), `SCOPE_UNPAID` (`unpaid`), `SCOPE_ALL` (`all`), `ALLOWED_SCOPES`, `export(array $records, int $year, string $scope, bool $canViewEmails): string` und `buildFilename(int $year, string $scope): string`. In `config/services.yaml` an `App\Reporting\Infrastructure\Export\FinanceCsvExporter` gebunden.
+- **Finance-Slice (`src/Finance/`):**
+  - `FinancePaymentService` (`src/Finance/Application/`): Orchestriert `markPaid()` (optionales `Europe/Berlin`-Buchungsdatum + optionale Bestaetigungsmail), `sendSingleReminder()` (7-Tage-Cooldown, optional `forceManual`) und `sendBatchDueReminders()` (`FinanceBatchReminderResult`) inkl. nicht-PII `finance.*`-Audit-Logging.
+  - `FinanceController` (`src/Finance/Infrastructure/Http/Controller/`): In `config/routes.yaml` ueber die neue Ressourcen-Gruppe `controllers_finance` registriert.
+
 ## Architektur-Grenzen (`deptrac.yaml`)
 
 `deptrac.yaml` erzwingt die Schichtung automatisch in `composer check-fast`, `composer check-all` und `composer verify-phase` (**0 Verstoesse**):
 
-- **Pure Domain Layers** (`SharedKernelDomain`, `IdentityDomain`, `PermitDomain`, `VoucherDomain`, `FinanceDomain`, **`SystemDomain`**):
+- **Pure Domain Layers** (`SharedKernelDomain`, `IdentityDomain`, `PermitDomain`, `VoucherDomain`, `FinanceDomain`, **`ReportingDomain`**, **`SystemDomain`**):
   - `SharedKernelDomain` darf nur auf `Vendor` (ausgenommen `Symfony\*` und `Doctrine\*`) zugreifen.
-  - Fach-Domain-Layer (inkl. `SystemDomain` fuer `src/System/Domain/.*` mit **0 Symfony-/Doctrine-Abhaengigkeiten**) duerfen nur auf `SharedKernelDomain`, `Contracts` und frameworkfreies `Vendor` zugreifen.
-  - Der Layer `System` schliesst `src/System/Domain/.*` per `must_not` explizit aus und darf zusaetzlich auf `SystemDomain` zugreifen.
+  - Fach-Domain-Layer (inkl. `ReportingDomain` fuer `src/Reporting/Domain/.*` und `SystemDomain` fuer `src/System/Domain/.*` mit **0 Symfony-/Doctrine-Abhaengigkeiten**) duerfen nur auf `SharedKernelDomain`, `Contracts` und frameworkfreies `Vendor` zugreifen.
+  - Die Layer `Reporting` und `System` schliessen ihre jeweiligen `Domain`-Unterordner per `must_not` explizit aus.
 - **Global Layers:**
   - `Contracts` darf nur auf `SharedKernelDomain` und frameworkfreies `Vendor` zugreifen.
   - `SharedKernel` darf auf `SharedKernelDomain`, `Contracts`, `FrameworkAndOrm` und `Vendor` zugreifen.
 - **Bounded Contexts** (`Identity`, `Permit`, `Voucher`, `Finance`, `Reporting`, `System`):
   - Ein Slice darf nur auf seinen eigenen `Domain`-Layer (sofern vorhanden), `SharedKernelDomain`, `SharedKernel`, `Contracts`, `FrameworkAndOrm` und `Vendor` zugreifen.
+  - **Bewusste Ausnahme (Phase 5A):** `Finance` darf neben `FinanceDomain` auch auf den reinen, frameworkfreien Layer `ReportingDomain` zugreifen.
   - Direkte Querverweise zwischen zwei Fach-Slices (z. B. `Permit` -> `Identity` Infrastruktur) sind verboten.
 - **Bootstrap (`App\Kernel`):** Darf nur auf `FrameworkAndOrm` und `Vendor` zugreifen.

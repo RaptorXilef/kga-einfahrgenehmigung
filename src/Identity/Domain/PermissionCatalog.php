@@ -20,13 +20,21 @@ final class PermissionCatalog
     public const string VOUCHERS_CREATE = 'vouchers.create';
     public const string VOUCHERS_SUSPEND = 'vouchers.suspend';
     public const string VOUCHERS_DELETE = 'vouchers.delete';
+    public const string FINANCE_MANAGE = 'finance.manage';
+    public const string FINANCE_VIEW = 'finance.view';
     public const string FINANCE_MARK_PAID = 'finance.mark_paid';
+    public const string FINANCE_EXPORT = 'finance.export';
+    public const string STATS_VIEW = 'stats.view';
+    public const string STATS_CHARTS = 'stats.charts';
+    public const string STATS_RANKING = 'stats.ranking';
     public const string PRIVACY_EMAILS_VIEW = 'privacy.emails.view';
     public const string PRIVACY_FINANCE_VIEW = 'privacy.finance.view';
     public const string TEMPLATE_MANAGE = 'template.manage';
     public const string SYSTEM_USERS_MANAGE = 'system.users.manage';
     public const string SYSTEM_ROLES_MANAGE = 'system.roles.manage';
     public const string SYSTEM_MANAGE = 'system.manage';
+    public const string SYSTEM_SETTINGS_MANAGE = 'system.settings.manage';
+    public const string SYSTEM_LOGS_VIEW = 'system.logs.view';
     public const string SYSTEM_AUDIT_VIEW = 'system.audit.view';
     public const string SYSTEM_AUDIT_VIEW_SUPERADMIN = 'system.audit.view_superadmin';
 
@@ -249,21 +257,21 @@ final class PermissionCatalog
 
             // Finanzen
             new PermissionDefinition(
-                key: 'finance.manage',
+                key: self::FINANCE_MANAGE,
                 group: 'Finanzen',
                 label: 'Vollzugriff auf Finanzen (Sammelrecht)',
                 hint: 'Umfasst Zahlungsuebersicht, Bestaetigungen, Kontoauszugs-Importe, Mollie und Kassen-Exporte.',
                 impliedKeys: [
-                    'finance.view',
+                    self::FINANCE_VIEW,
                     self::FINANCE_MARK_PAID,
                     'finance.bank_import',
                     'finance.camt_import',
                     'finance.mollie.manage',
-                    'finance.export',
+                    self::FINANCE_EXPORT,
                 ],
             ),
             new PermissionDefinition(
-                key: 'finance.view',
+                key: self::FINANCE_VIEW,
                 group: 'Finanzen',
                 label: 'Zahlungsuebersicht ansehen',
                 hint: 'Erlaubt die Einsicht offener und bezahlter Gebuehren.',
@@ -293,7 +301,7 @@ final class PermissionCatalog
                 hint: 'Erlaubt die Verwaltung von Mollie-Zahlungsstatus, Rueckerstattungen und Abgleichen.',
             ),
             new PermissionDefinition(
-                key: 'finance.export',
+                key: self::FINANCE_EXPORT,
                 group: 'Finanzen',
                 label: 'Finanzdaten fuer die Kasse exportieren',
                 hint: 'Erlaubt den Export von Einnahmen- und Zahlungslisten fuer die Buchhaltung.',
@@ -301,24 +309,24 @@ final class PermissionCatalog
 
             // Statistiken
             new PermissionDefinition(
-                key: 'stats.view',
+                key: self::STATS_VIEW,
                 group: 'Statistiken',
                 label: 'Statistiken ansehen',
                 hint: 'Erlaubt den Zugriff auf allgemeine Kennzahlen und Auswertungen.',
             ),
             new PermissionDefinition(
-                key: 'stats.charts',
+                key: self::STATS_CHARTS,
                 group: 'Statistiken',
                 label: 'Wachstums-Diagramme ansehen',
                 hint: 'Zeigt zeitliche Verlaeufe und Diagramme (schliesst stats.view mit ein).',
-                impliedKeys: ['stats.view'],
+                impliedKeys: [self::STATS_VIEW],
             ),
             new PermissionDefinition(
-                key: 'stats.ranking',
+                key: self::STATS_RANKING,
                 group: 'Statistiken',
                 label: 'Parzellen-Auswertung (Ranking) ansehen',
                 hint: 'Zeigt Auswertungen pro Parzelle (schliesst stats.view mit ein).',
-                impliedKeys: ['stats.view'],
+                impliedKeys: [self::STATS_VIEW],
             ),
 
             // Datenschutz
@@ -361,8 +369,8 @@ final class PermissionCatalog
                     self::ADMIN_ACCESS,
                     self::SYSTEM_USERS_MANAGE,
                     self::SYSTEM_ROLES_MANAGE,
-                    'system.settings.manage',
-                    'system.logs.view',
+                    self::SYSTEM_SETTINGS_MANAGE,
+                    self::SYSTEM_LOGS_VIEW,
                     self::SYSTEM_AUDIT_VIEW,
                     'system.backup.manage',
                     'system.maintenance.execute',
@@ -370,13 +378,13 @@ final class PermissionCatalog
                 ],
             ),
             new PermissionDefinition(
-                key: 'system.settings.manage',
+                key: self::SYSTEM_SETTINGS_MANAGE,
                 group: 'System',
                 label: 'Vereinseinstellungen und Fristen bearbeiten',
                 hint: 'Erlaubt Aenderungen an Vereinsdaten, Gebuehren, Fristen und E-Mail-Vorlagen.',
             ),
             new PermissionDefinition(
-                key: 'system.logs.view',
+                key: self::SYSTEM_LOGS_VIEW,
                 group: 'System',
                 label: 'E-Mail- und Systemprotokolle ansehen',
                 hint: 'Erlaubt die Einsicht in technische Versand- und Systemprotokolle.',

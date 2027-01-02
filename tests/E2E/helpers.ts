@@ -23,6 +23,7 @@ export interface E2eFixture {
     mobile: AdminFixtureAccount;
     passkey: AdminFixtureAccount;
     permits: AdminFixtureAccount;
+    finance: AdminFixtureAccount;
   };
   permits: {
     activePkwId: string;
@@ -32,6 +33,12 @@ export interface E2eFixture {
     sharingCode: string;
     suspendedCode: string;
     suspendedPlate: string;
+  };
+  finance: {
+    rollover2026Code: string;
+    rollover2027Code: string;
+    overduePermitId: string;
+    overduePermitCode: string;
   };
   history: {
     applicantEmail: string;

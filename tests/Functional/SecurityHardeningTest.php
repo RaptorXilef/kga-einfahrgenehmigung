@@ -119,6 +119,7 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
             '/permits/create',
             '/vouchers',
             '/vouchers/create',
+            '/finance',
         ] as $route) {
             $this->client->request('GET', $route);
             $response = $this->client->getResponse();
@@ -129,6 +130,13 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
             self::assertStringContainsString('/login', (string) $response->headers->get('Location'));
             self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control', ''));
         }
+
+        // Anonymous POST /finance/export/csv must fail closed with redirect to /login + no-store.
+        $this->client->request('POST', '/finance/export/csv');
+        $exportResponse = $this->client->getResponse();
+        self::assertTrue($exportResponse->isRedirect());
+        self::assertStringContainsString('/login', (string) $exportResponse->headers->get('Location'));
+        self::assertStringContainsString('no-store', (string) $exportResponse->headers->get('Cache-Control', ''));
 
         // Anonymous keepalive must fail closed with HTTP 401 JSON + no-store (never 302 HTML).
         $this->client->request('POST', '/api/session/keepalive');

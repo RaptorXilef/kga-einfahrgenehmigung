@@ -311,7 +311,26 @@ Verbindliche Sicherheits- und Datenschutz-Invariante fuer alle bestehenden und k
   - `Referrer-Policy: strict-origin-when-cross-origin` (auf `/verify`, `/verify/*`, `/check`, `/check/*`, **`/history`** und **`/history/*`**: **`no-referrer`**)
   - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`
 - **`Cache-Control: no-store, private` + `Pragma: no-cache`** fuer sensible Praefixe:
-  - `/login`, `/logout`, `/health`, `/verify`, `/check`, **`/history`**, `/permits`, `/permit`, **`/vouchers`**, `/checkout`, `/success`, `/forgot-password`, `/reset-password`, `/admin`, `/account`, **`/api`**, `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, **`/system`**.
+  - `/login`, `/logout`, `/health`, `/verify`, `/check`, **`/history`**, `/permits`, `/permit`, **`/vouchers`**, **`/finance`**, **`/reports`**, `/checkout`, `/success`, `/forgot-password`, `/reset-password`, `/admin`, `/account`, **`/api`**, `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, **`/system`**.
+
+## Finanz-Sicherheit, CSV-Formula-Sanitization & Striktes CSP-SVG (Phase 5A)
+
+- **CSV-Formula-Injection-Schutz (`CsvFormulaSanitizer`):** Vor dem Schreiben mit `fputcsv(..., ';', '"', '')` in `FinanceCsvExporter` wird **jede** Kopf- und Daten-Zelle durch `sanitizeRow()` gefuehrt. Prueft sowohl das erste Zeichen `$value[0]` als auch das erste Nicht-Whitespace-Zeichen nach `ltrim($value, " \t\r\n\v\0")` gegen `['=', '+', '-', '@', "\t", "\r", "\n"]` und stellt bei Treffern ein fuehrendes `'` voran (verhindert Formelausfuehrung in Excel/LibreOffice/Calc auch bei Leerzeichen-Padding).
+- **CSV-Response-Header (`FinanceController::exportCsv()`):**
+  - `Content-Type: text/csv; charset=UTF-8` (mit fuehrendem UTF-8-BOM `\xEF\xBB\xBF` fuer deutsche Tabellenkalkulationen und DATEV-Kompatibilitaet)
+  - `Content-Disposition: attachment; filename="kga-finanzen-<JAHR>-<scope>.csv"`
+  - `X-Content-Type-Options: nosniff`
+  - `Cache-Control: no-store, private`
+- **Datenschutz-Maskierung (`privacy.emails.view` & `privacy.finance.view`):**
+  - Ohne `privacy.emails.view` werden E-Mail-Adressen sowohl in der `/finance`-Zahlungsliste als auch im CSV-Export ueber `EmailMasker::mask()` gekuerzt (`a***@example.test`). Anonymisierte Genehmigungen liefern `Anonymisiert`.
+  - Ohne `privacy.finance.view` werden Summen/Betraege auf `/finance` als `***` maskiert, Diagramme ausgeblendet und `POST /finance/export/csv` fail-closed mit HTTP `403` abgelehnt.
+- **Zero-PII GET-Filter auf `/finance`:** Die Query-Parameter `year`, `status` (`unpaid|overdue|paid|waived|all`) und `page` enthalten keinerlei personenbezogene Daten. Alle schreibenden Aktionen (`mark-paid`, `remind`, `reminders/send-due`, `export/csv`) nutzen ausschliesslich CSRF-geschuetztes `POST` (`finance_mark_paid_<id>`, `finance_remind_<id>`, `finance_reminders_send_due`, `finance_export_csv`).
+- **Nicht-PII-Audit-Ereignisse (`finance.*`):**
+  - `finance.payment_marked_paid` (`permit_id`, `permit_code`, `price_cents`, `paid_date_local`, `confirmation_email_sent`)
+  - `finance.reminder_sent` (`permit_id`, `permit_code`, `overdue_level`, `force_manual`)
+  - `finance.reminders_batch_sent` (`sent_count`, `skipped_count`)
+  - `finance.csv_exported` (`year`, `scope`, `row_count`, `emails_masked`)
+- **Option-A serverseitig gerenderte SVG-Diagramme (Strict CSP):** Die Monats- und Jahresbalkendiagramme in `templates/finance/index.html.twig` bestehen ausschliesslich aus semantischem `<svg>` mit `<title>`, `<desc>`, `<line>`, `<text>` und `<rect>`, gestylt ueber CSS-Klassen in `assets/styles/app.css`. Dadurch bleiben `script-src 'self'` und `style-src 'self'` unveraendert strikt - **0 `<script>`, 0 `<style>`, 0 Inline-`style=` und 0 `|raw`**.
 
 ## Sichere Raster-Avatar-Verarbeitung (`AvatarStorageService` & `AvatarController`)
 

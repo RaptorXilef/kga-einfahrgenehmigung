@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8">
+    <title>{{ association_name }} - Zahlungsbestaetigung {{ permit_code }}</title>
+  </head>
+  <body>
+    <h1>{{ association_name }} - Zahlungsbestaetigung</h1>
+    <p>Guten Tag {{ applicant_name }},</p>
+    <p>
+      wir bestaetigen den Zahlungseingang fuer Ihre Einfahrgenehmigung <strong>{{ permit_code }}</strong>.
+    </p>
+    <ul>
+      <li>Vorlage: {{ template_label }}</li>
+      <li>Parzelle: {{ plot_number }}</li>
+      <li>Zeitraum: {{ valid_from }} bis {{ valid_until }}</li>
+      <li>Bezahlter Betrag: {{ amount_formatted }}</li>
+      <li>Zahlungsdatum: {{ paid_date }}</li>
+    </ul>
+    <p>Vielen Dank fuer Ihre Zahlung.</p>
+  </body>
+</html>

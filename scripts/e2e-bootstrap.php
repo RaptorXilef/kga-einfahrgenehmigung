@@ -191,6 +191,13 @@ $extraAdmins = [
         'password' => $adminPassword,
         'totpSecret' => 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
     ],
+    'finance' => [
+        'id' => '00000000-0000-4000-8000-000000000016',
+        'username' => 'admin_finance',
+        'email' => 'admin-finance@example.test',
+        'password' => $adminPassword,
+        'totpSecret' => 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+    ],
 ];
 
 $adminHash = password_hash($adminPassword, PASSWORD_BCRYPT, ['cost' => 4]);
@@ -392,6 +399,119 @@ $insertPermitStmt->execute([
     ':updated_at' => $nowUtc,
 ]);
 
+// Seed Phase 5A Finance E2E permits: year-rollover paid permits (2026-12-31 22:30 UTC -> 2026-12, 2026-12-31 23:15 UTC -> 2027-01) + overdue unpaid permit.
+$rollover2026Plate = LicensePlate::fromString('B-FN 2026');
+$rollover2026Email = EmailAddress::fromString('rollover2026.e2e@example.test');
+$rollover2026Plot = PlotNumber::fromString('101');
+$insertPermitStmt->execute([
+    ':id' => '00000000-0000-4000-8000-000000000204',
+    ':code' => 'E2EFIN26',
+    ':lifecycle_state' => 'active',
+    ':payment_status' => 'paid',
+    ':is_suspended' => 0,
+    ':suspension_reason' => null,
+    ':is_anonymized' => 0,
+    ':anonymized_at' => null,
+    ':template_key' => 'std_30',
+    ':vehicle_type' => 'pkw',
+    ':purpose' => 'Lieferung',
+    ':valid_from' => '2026-12-20',
+    ':valid_until' => '2027-01-18',
+    ':price_cents' => 1000,
+    ':voucher_code' => null,
+    ':discount_cents' => 0,
+    ':first_name' => $encryptor->encrypt('Silvester'),
+    ':last_name' => $encryptor->encrypt('Altjahr'),
+    ':email' => $encryptor->encrypt($rollover2026Email->toString()),
+    ':phone' => null,
+    ':company' => null,
+    ':license_plate' => $encryptor->encrypt($rollover2026Plate->toDisplay()),
+    ':internal_comment' => null,
+    ':plot_number' => $rollover2026Plot->toNormalized(),
+    ':license_plate_blind_index' => $blindIndex->compute(PermitBlindIndexContext::LICENSE_PLATE, $rollover2026Plate->toNormalized()),
+    ':email_blind_index' => $blindIndex->compute(PermitBlindIndexContext::EMAIL, $rollover2026Email->toString()),
+    ':agreements_json' => '{"agb":true,"privacy":true,"order":true}',
+    ':paid_at' => '2026-12-31 22:30:00',
+    ':last_reminder_at' => null,
+    ':created_at' => '2026-12-20 10:00:00',
+    ':updated_at' => '2026-12-31 22:30:00',
+]);
+
+$rollover2027Plate = LicensePlate::fromString('B-FN 2027');
+$rollover2027Email = EmailAddress::fromString('rollover2027.e2e@example.test');
+$rollover2027Plot = PlotNumber::fromString('102');
+$insertPermitStmt->execute([
+    ':id' => '00000000-0000-4000-8000-000000000205',
+    ':code' => 'E2EFIN27',
+    ':lifecycle_state' => 'active',
+    ':payment_status' => 'paid',
+    ':is_suspended' => 0,
+    ':suspension_reason' => null,
+    ':is_anonymized' => 0,
+    ':anonymized_at' => null,
+    ':template_key' => 'perm_3',
+    ':vehicle_type' => 'lkw',
+    ':purpose' => 'Baumassnahmen (genehmigt)',
+    ':valid_from' => '2027-01-01',
+    ':valid_until' => '2027-03-31',
+    ':price_cents' => 5000,
+    ':voucher_code' => null,
+    ':discount_cents' => 0,
+    ':first_name' => $encryptor->encrypt('Neujahr'),
+    ':last_name' => $encryptor->encrypt('Einnahmen'),
+    ':email' => $encryptor->encrypt($rollover2027Email->toString()),
+    ':phone' => null,
+    ':company' => $encryptor->encrypt('Bau GmbH'),
+    ':license_plate' => $encryptor->encrypt($rollover2027Plate->toDisplay()),
+    ':internal_comment' => null,
+    ':plot_number' => $rollover2027Plot->toNormalized(),
+    ':license_plate_blind_index' => $blindIndex->compute(PermitBlindIndexContext::LICENSE_PLATE, $rollover2027Plate->toNormalized()),
+    ':email_blind_index' => $blindIndex->compute(PermitBlindIndexContext::EMAIL, $rollover2027Email->toString()),
+    ':agreements_json' => '{"agb":true,"privacy":true,"order":true}',
+    ':paid_at' => '2026-12-31 23:15:00',
+    ':last_reminder_at' => null,
+    ':created_at' => '2026-12-31 23:05:00',
+    ':updated_at' => '2026-12-31 23:15:00',
+]);
+
+$overduePlate = LicensePlate::fromString('B-FN 999');
+$overdueEmail = EmailAddress::fromString('overdue.e2e@example.test');
+$overduePlot = PlotNumber::fromString('103');
+$overdueCreatedUtc = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify('-30 days')->format('Y-m-d H:i:s');
+$insertPermitStmt->execute([
+    ':id' => '00000000-0000-4000-8000-000000000206',
+    ':code' => 'E2EFINOD',
+    ':lifecycle_state' => 'active',
+    ':payment_status' => 'unpaid',
+    ':is_suspended' => 0,
+    ':suspension_reason' => null,
+    ':is_anonymized' => 0,
+    ':anonymized_at' => null,
+    ':template_key' => 'std_14',
+    ':vehicle_type' => 'pkw',
+    ':purpose' => 'Lieferung',
+    ':valid_from' => $berlinToday->modify('-20 days')->format('Y-m-d'),
+    ':valid_until' => $berlinToday->modify('-7 days')->format('Y-m-d'),
+    ':price_cents' => 500,
+    ':voucher_code' => null,
+    ':discount_cents' => 0,
+    ':first_name' => $encryptor->encrypt('Offen'),
+    ':last_name' => $encryptor->encrypt('Ueberfaellig'),
+    ':email' => $encryptor->encrypt($overdueEmail->toString()),
+    ':phone' => null,
+    ':company' => null,
+    ':license_plate' => $encryptor->encrypt($overduePlate->toDisplay()),
+    ':internal_comment' => null,
+    ':plot_number' => $overduePlot->toNormalized(),
+    ':license_plate_blind_index' => $blindIndex->compute(PermitBlindIndexContext::LICENSE_PLATE, $overduePlate->toNormalized()),
+    ':email_blind_index' => $blindIndex->compute(PermitBlindIndexContext::EMAIL, $overdueEmail->toString()),
+    ':agreements_json' => '{"agb":true,"privacy":true,"order":true}',
+    ':paid_at' => null,
+    ':last_reminder_at' => null,
+    ':created_at' => $overdueCreatedUtc,
+    ':updated_at' => $overdueCreatedUtc,
+]);
+
 // Seed 2 realistic vouchers so /vouchers renders populated rows and / live voucher preview can be verified in E2E.
 $insertVoucherStmt = $pdo->prepare(
     'INSERT INTO vouchers (id, code, discount_type, discount_value, max_uses, used_count, valid_from, valid_until, allowed_template_key, is_active, note, created_by_user_id, created_at, updated_at) '
@@ -487,6 +607,11 @@ $fixture = [
             'password' => $extraAdmins['permits']['password'],
             'totpSecret' => $extraAdmins['permits']['totpSecret'],
         ],
+        'finance' => [
+            'email' => $extraAdmins['finance']['email'],
+            'password' => $extraAdmins['finance']['password'],
+            'totpSecret' => $extraAdmins['finance']['totpSecret'],
+        ],
     ],
     'permits' => [
         'activePkwId' => '00000000-0000-4000-8000-000000000201',
@@ -496,6 +621,12 @@ $fixture = [
         'sharingCode' => 'E2E3C002',
         'suspendedCode' => 'E2E3C003',
         'suspendedPlate' => 'BAR-XY 99',
+    ],
+    'finance' => [
+        'rollover2026Code' => 'E2EFIN26',
+        'rollover2027Code' => 'E2EFIN27',
+        'overduePermitId' => '00000000-0000-4000-8000-000000000206',
+        'overduePermitCode' => 'E2EFINOD',
     ],
     'vouchers' => [
         'percentCode' => 'KGA-TEST-50',

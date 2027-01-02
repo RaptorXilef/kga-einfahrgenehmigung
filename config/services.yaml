@@ -46,6 +46,7 @@ services:
             - '../src/Permit/Domain/'
             - '../src/Voucher/Domain/'
             - '../src/Finance/Domain/'
+            - '../src/Reporting/Domain/'
             - '../src/System/Domain/'
 
     App\SharedKernel\Domain\ClockInterface: '@App\SharedKernel\Infrastructure\Time\SystemClock'
@@ -56,7 +57,9 @@ services:
     App\Contracts\Permit\PermitDashboardStatsProviderInterface: '@App\Permit\Infrastructure\Persistence\PermitDashboardStatsProvider'
     App\Contracts\Permit\PermitTemplateOptionsProviderInterface: '@App\Permit\Application\PermitTemplateOptionsProvider'
     App\Contracts\Voucher\VoucherCheckoutPortInterface: '@App\Voucher\Infrastructure\Persistence\VoucherCheckoutAdapter'
+    App\Contracts\Finance\FinancePermitPortInterface: '@App\Permit\Infrastructure\Finance\PermitFinanceAdapter'
     App\Contracts\Reporting\PermitPdfRendererInterface: '@App\Reporting\Infrastructure\Pdf\PermitPdfRenderer'
+    App\Contracts\Reporting\FinanceCsvExporterInterface: '@App\Reporting\Infrastructure\Export\FinanceCsvExporter'
     App\SharedKernel\Infrastructure\Security\StepUpGuardInterface: '@App\Identity\Infrastructure\Security\StepUpService'
     App\Permit\Infrastructure\AntiSpam\DnsMxCheckerInterface: '@App\Permit\Infrastructure\AntiSpam\PhpDnsMxChecker'
 
@@ -84,6 +87,9 @@ services:
             $secret: '%app.legacy_compat_hmac_secret%'
     App\Voucher\Domain\VoucherDiscountCalculator: ~
     App\Voucher\Domain\VoucherCodeGenerator: ~
+    App\Reporting\Domain\RevenueAnalyticsCalculator: ~
+    App\Reporting\Domain\RevenueChartViewBuilder: ~
+    App\Reporting\Domain\CsvFormulaSanitizer: ~
 
 when@test:
     parameters:

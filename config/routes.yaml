@@ -16,6 +16,12 @@ controllers_voucher:
         namespace: App\Voucher\Infrastructure\Http\Controller
     type: attribute
 
+controllers_finance:
+    resource:
+        path: ../src/Finance/Infrastructure/Http/Controller/
+        namespace: App\Finance\Infrastructure\Http\Controller
+    type: attribute
+
 controllers_system:
     resource:
         path: ../src/System/Infrastructure/Http/Controller/

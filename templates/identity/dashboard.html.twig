@@ -84,7 +84,11 @@
         <p class="summary-label">Offene Zahlungen</p>
         <p class="summary-value tabular-nums">{{ permit_stats.unpaidCount }}</p>
         <p class="summary-hint">Aktive Genehmigungen mit noch ausstehendem Zahlungseingang.</p>
-        <a href="{{ path('app_permits_index', {lifecycle_state: 'active', payment_status: 'unpaid'}) }}" class="summary-link">Offene anzeigen</a>
+        {% if is_granted('finance.view') %}
+          <a href="{{ path('app_finance_index', {status: 'unpaid'}) }}" class="summary-link">Zur Finanzverwaltung</a>
+        {% else %}
+          <a href="{{ path('app_permits_index', {lifecycle_state: 'active', payment_status: 'unpaid'}) }}" class="summary-link">Offene anzeigen</a>
+        {% endif %}
       </article>
 
       <article class="card summary-card">
