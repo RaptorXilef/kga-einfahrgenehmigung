@@ -97,6 +97,17 @@ final class SecurityHeadersSubscriberTest extends TestCase
         }
     }
 
+    public function testFinanceAndReportsRoutesEnforceNoStorePrivateCache(): void
+    {
+        $subscriber = new SecurityHeadersSubscriber('', 'prod');
+
+        foreach (['/finance', '/finance/export/csv', '/reports'] as $path) {
+            $response = $this->dispatchResponse($subscriber, $path);
+            self::assertSame('no-store, private', $response->headers->get('Cache-Control'));
+            self::assertSame('DENY', $response->headers->get('X-Frame-Options'));
+        }
+    }
+
     private function dispatchResponse(SecurityHeadersSubscriber $subscriber, string $path): Response
     {
         $kernel = $this->createStub(HttpKernelInterface::class);

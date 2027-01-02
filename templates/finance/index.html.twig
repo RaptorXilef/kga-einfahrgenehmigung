@@ -1,0 +1,592 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Finanzen &amp; Umsaetze - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}Finanzen{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">Finanzen &amp; Umsatzauswertung</h1>
+      <p class="page-subtitle">
+        Zahlungseingaenge, offene Forderungen, Erinnerungen und zeitzonensichere Jahresauswertungen (Europe/Berlin).
+      </p>
+    </div>
+
+    {% if can_mark_paid %}
+      <div class="filter-actions">
+        <button
+          type="button"
+          class="btn btn-secondary"
+          data-row-dialog-target="finance-batch-remind-dialog"
+        >
+          Faellige erinnern ({{ overdue_total_count }})
+        </button>
+      </div>
+    {% endif %}
+  </header>
+
+  <section class="summary-grid section-gap" aria-label="Finanzkennzahlen">
+    <article class="card summary-card">
+      <p class="summary-label">Jahresumsatz {{ selected_year }}</p>
+      <p class="summary-value tabular-nums" data-finance-kpi="year-revenue">{{ year_revenue_display }}</p>
+      <p class="summary-hint">
+        {{ analytics.selectedYearSummary.paidCount }} bezahlte Genehmigungen im Kalenderjahr {{ selected_year }} (nach Zahlungsdatum).
+      </p>
+    </article>
+
+    <article class="card summary-card">
+      <p class="summary-label">Aktueller Monat ({{ current_year }})</p>
+      <p class="summary-value tabular-nums" data-finance-kpi="current-month-revenue">{{ current_month_revenue_display }}</p>
+      <p class="summary-hint">Bezahlte Einnahmen im laufenden Monat (Zeitzone Europe/Berlin).</p>
+    </article>
+
+    <article class="card summary-card">
+      <p class="summary-label">Offene Forderungen</p>
+      <p class="summary-value tabular-nums" data-finance-kpi="unpaid-total">{{ unpaid_total_display }}</p>
+      <p class="summary-hint">{{ open_summary.unpaidCount }} unbezahlte, nicht stornierte Genehmigungen gesamt.</p>
+    </article>
+
+    <article class="card summary-card">
+      <p class="summary-label">Ueberfaellig</p>
+      <p class="summary-value tabular-nums" data-finance-kpi="overdue-count">{{ overdue_total_count }}</p>
+      <p class="summary-hint">
+        Summe: {{ overdue_total_display }} (Stufe 1: {{ open_summary.overdueLevel1Count }}, Stufe 2: {{ open_summary.overdueLevel2Count }}).
+      </p>
+    </article>
+  </section>
+
+  <section class="card toolbar-card section-gap" aria-label="Zeitraum, Filter und CSV-Export">
+    <div class="finance-toolbar-grid">
+      <form method="get" action="{{ path('app_finance_index') }}" class="filter-bar">
+        <div class="form-field">
+          <label for="finance-filter-year" class="form-label">Kalenderjahr</label>
+          <select id="finance-filter-year" name="year" class="form-input">
+            {% for y in analytics.availableYears %}
+              <option value="{{ y }}"{% if y == selected_year %} selected{% endif %}>{{ y }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="finance-filter-status" class="form-label">Zahlungsliste</label>
+          <select id="finance-filter-status" name="status" class="form-input">
+            <option value="unpaid"{% if filter.status == 'unpaid' %} selected{% endif %}>Offene Zahlungen</option>
+            <option value="overdue"{% if filter.status == 'overdue' %} selected{% endif %}>Nur ueberfaellige</option>
+            <option value="paid"{% if filter.status == 'paid' %} selected{% endif %}>Bezahlt ({{ selected_year }})</option>
+            <option value="waived"{% if filter.status == 'waived' %} selected{% endif %}>Erlassen ({{ selected_year }})</option>
+            <option value="all"{% if filter.status == 'all' %} selected{% endif %}>Alle ({{ selected_year }})</option>
+          </select>
+        </div>
+
+        <div class="filter-actions">
+          <button type="submit" class="btn btn-primary">Anwenden</button>
+          <a href="{{ path('app_finance_index') }}" class="btn btn-secondary">Zuruecksetzen</a>
+        </div>
+      </form>
+
+      {% if can_export %}
+        <form method="post" action="{{ path('app_finance_export_csv') }}" class="finance-export-form">
+          <input type="hidden" name="_token" value="{{ csrf_token('finance_export_csv') }}">
+          <input type="hidden" name="year" value="{{ selected_year }}">
+          <input type="hidden" name="return_year" value="{{ selected_year }}">
+          <input type="hidden" name="return_status" value="{{ filter.status }}">
+          <input type="hidden" name="return_page" value="{{ list_page.page }}">
+
+          <div class="form-field">
+            <label for="finance-export-scope" class="form-label">CSV / DATEV Export ({{ selected_year }})</label>
+            <select id="finance-export-scope" name="scope" class="form-input">
+              <option value="paid">Bezahlt ({{ selected_year }})</option>
+              <option value="unpaid">Alle offenen Forderungen</option>
+              <option value="all">Alle Buchungen ({{ selected_year }})</option>
+            </select>
+          </div>
+
+          <div class="filter-actions">
+            <button type="submit" class="btn btn-secondary">CSV herunterladen</button>
+          </div>
+        </form>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if can_view_charts and monthly_chart is not null and yearly_chart is not null %}
+    <div class="revenue-chart-grid-layout section-gap">
+      <section class="card stack-form" aria-labelledby="monthly-revenue-heading">
+        <div class="dialog-header">
+          <h2 id="monthly-revenue-heading" class="card-title">Monatsumsaetze {{ selected_year }}</h2>
+          <span class="badge badge-info tabular-nums">{{ analytics.selectedYearSummary.revenue.toEuroFormatted }}</span>
+        </div>
+
+        <div class="revenue-chart-wrap">
+          <svg
+            class="revenue-chart-svg"
+            viewBox="0 0 {{ monthly_chart.viewBoxWidth }} {{ monthly_chart.viewBoxHeight }}"
+            role="img"
+            aria-labelledby="monthly-chart-title monthly-chart-desc"
+            data-chart="monthly"
+          >
+            <title id="monthly-chart-title">{{ monthly_chart.title }}</title>
+            <desc id="monthly-chart-desc">{{ monthly_chart.description }}</desc>
+
+            {% for grid in monthly_chart.gridLines %}
+              <line
+                class="{{ loop.first ? 'revenue-chart-baseline' : 'revenue-chart-grid' }}"
+                x1="{{ monthly_chart.plotLeft }}"
+                y1="{{ grid.y }}"
+                x2="{{ monthly_chart.plotRight }}"
+                y2="{{ grid.y }}"
+              />
+              <text
+                class="revenue-chart-axis-y"
+                x="{{ monthly_chart.plotLeft - 8 }}"
+                y="{{ grid.y + 4 }}"
+                text-anchor="end"
+              >{{ grid.label }}</text>
+            {% endfor %}
+
+            {% for bar in monthly_chart.bars %}
+              <rect
+                class="revenue-chart-bar{{ bar.isZero ? ' revenue-chart-bar-zero' : '' }}"
+                x="{{ bar.x }}"
+                y="{{ bar.y }}"
+                width="{{ bar.width }}"
+                height="{{ bar.height }}"
+                rx="3"
+              >
+                <title>{{ bar.ariaLabel }}</title>
+              </rect>
+              <text
+                class="revenue-chart-axis-x"
+                x="{{ bar.labelX }}"
+                y="{{ bar.labelY }}"
+                text-anchor="middle"
+              >{{ bar.label }}</text>
+            {% endfor %}
+          </svg>
+        </div>
+
+        <details class="finance-details-table" open>
+          <summary class="finance-details-summary">Monatswerte {{ selected_year }} als Tabelle</summary>
+          <div class="table-wrap">
+            <table class="responsive-table data-table" data-finance-table="monthly">
+              <caption class="sr-only">Monatsumsaetze fuer das Jahr {{ selected_year }}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Monat</th>
+                  <th scope="col">Zahlungen</th>
+                  <th scope="col">Umsatz</th>
+                  <th scope="col">Rabatte</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for bucket in analytics.monthlyBuckets %}
+                  <tr data-month-key="{{ bucket.monthKey }}">
+                    <td data-label="Monat">{{ bucket.fullLabel }} {{ bucket.year }}</td>
+                    <td data-label="Zahlungen" class="tabular-nums">{{ bucket.paidCount }}</td>
+                    <td data-label="Umsatz" class="tabular-nums">{{ bucket.revenue.toEuroFormatted }}</td>
+                    <td data-label="Rabatte" class="tabular-nums">{{ bucket.discount.toEuroFormatted }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section class="card stack-form" aria-labelledby="yearly-revenue-heading">
+        <div class="dialog-header">
+          <h2 id="yearly-revenue-heading" class="card-title">Jahresvergleich</h2>
+          <span class="badge badge-neutral tabular-nums">{{ analytics.yearlySummaries|length }} Jahre</span>
+        </div>
+
+        <div class="revenue-chart-wrap">
+          <svg
+            class="revenue-chart-svg"
+            viewBox="0 0 {{ yearly_chart.viewBoxWidth }} {{ yearly_chart.viewBoxHeight }}"
+            role="img"
+            aria-labelledby="yearly-chart-title yearly-chart-desc"
+            data-chart="yearly"
+          >
+            <title id="yearly-chart-title">{{ yearly_chart.title }}</title>
+            <desc id="yearly-chart-desc">{{ yearly_chart.description }}</desc>
+
+            {% for grid in yearly_chart.gridLines %}
+              <line
+                class="{{ loop.first ? 'revenue-chart-baseline' : 'revenue-chart-grid' }}"
+                x1="{{ yearly_chart.plotLeft }}"
+                y1="{{ grid.y }}"
+                x2="{{ yearly_chart.plotRight }}"
+                y2="{{ grid.y }}"
+              />
+              <text
+                class="revenue-chart-axis-y"
+                x="{{ yearly_chart.plotLeft - 8 }}"
+                y="{{ grid.y + 4 }}"
+                text-anchor="end"
+              >{{ grid.label }}</text>
+            {% endfor %}
+
+            {% for bar in yearly_chart.bars %}
+              <rect
+                class="revenue-chart-bar{{ bar.isZero ? ' revenue-chart-bar-zero' : '' }}"
+                x="{{ bar.x }}"
+                y="{{ bar.y }}"
+                width="{{ bar.width }}"
+                height="{{ bar.height }}"
+                rx="3"
+              >
+                <title>{{ bar.ariaLabel }}</title>
+              </rect>
+              <text
+                class="revenue-chart-axis-x"
+                x="{{ bar.labelX }}"
+                y="{{ bar.labelY }}"
+                text-anchor="middle"
+              >{{ bar.label }}</text>
+            {% endfor %}
+          </svg>
+        </div>
+
+        <details class="finance-details-table" open>
+          <summary class="finance-details-summary">Jahresvergleich als Tabelle</summary>
+          <div class="table-wrap">
+            <table class="responsive-table data-table" data-finance-table="yearly">
+              <caption class="sr-only">Jahresvergleich der bezahlten Umsaetze</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Jahr</th>
+                  <th scope="col">Zahlungen</th>
+                  <th scope="col">Gesamtumsatz</th>
+                  <th scope="col">Durchschnitt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for summary in analytics.yearlySummaries %}
+                  <tr data-year="{{ summary.year }}">
+                    <td data-label="Jahr" class="tabular-nums">{{ summary.year }}</td>
+                    <td data-label="Zahlungen" class="tabular-nums">{{ summary.paidCount }}</td>
+                    <td data-label="Gesamtumsatz" class="tabular-nums">{{ summary.revenue.toEuroFormatted }}</td>
+                    <td data-label="Durchschnitt" class="tabular-nums">{{ summary.averageRevenue.toEuroFormatted }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+    </div>
+
+    <div class="finance-breakdown-grid section-gap">
+      <section class="card stack-form" aria-labelledby="breakdown-template-heading">
+        <h2 id="breakdown-template-heading" class="card-title">Umsaetze nach Vorlage ({{ selected_year }})</h2>
+        {% if analytics.byTemplate is empty %}
+          <p class="empty-state">Keine bezahlten Genehmigungen im Jahr {{ selected_year }}.</p>
+        {% else %}
+          <div class="table-wrap">
+            <table class="responsive-table data-table">
+              <caption class="sr-only">Aufschluesselung der Umsaetze nach Vorlage fuer {{ selected_year }}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Vorlage</th>
+                  <th scope="col">Anzahl</th>
+                  <th scope="col">Umsatz</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for item in analytics.byTemplate %}
+                  <tr>
+                    <td data-label="Vorlage">{{ item.label }}</td>
+                    <td data-label="Anzahl" class="tabular-nums">{{ item.paidCount }}</td>
+                    <td data-label="Umsatz" class="tabular-nums">{{ item.revenue.toEuroFormatted }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+      </section>
+
+      <section class="card stack-form" aria-labelledby="breakdown-vehicle-heading">
+        <h2 id="breakdown-vehicle-heading" class="card-title">Umsaetze nach Fahrzeugtyp ({{ selected_year }})</h2>
+        {% if analytics.byVehicleType is empty %}
+          <p class="empty-state">Keine bezahlten Genehmigungen im Jahr {{ selected_year }}.</p>
+        {% else %}
+          <div class="table-wrap">
+            <table class="responsive-table data-table">
+              <caption class="sr-only">Aufschluesselung der Umsaetze nach Fahrzeugtyp fuer {{ selected_year }}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Fahrzeugtyp</th>
+                  <th scope="col">Anzahl</th>
+                  <th scope="col">Umsatz</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for item in analytics.byVehicleType %}
+                  <tr>
+                    <td data-label="Fahrzeugtyp">{{ item.label }}</td>
+                    <td data-label="Anzahl" class="tabular-nums">{{ item.paidCount }}</td>
+                    <td data-label="Umsatz" class="tabular-nums">{{ item.revenue.toEuroFormatted }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+      </section>
+    </div>
+  {% elseif not can_view_finance_amounts %}
+    <div class="flash-banner flash-info section-gap" role="status">
+      <p class="flash-text">
+        Finanzsummen und Umsatzdiagramme sind fuer Ihr Konto datenschutzbedingt maskiert.
+      </p>
+    </div>
+  {% endif %}
+
+  <section class="card table-card" aria-labelledby="finance-payments-heading">
+    <div class="dialog-header">
+      <h2 id="finance-payments-heading" class="card-title">Zahlungsuebersicht ({{ list_page.total }})</h2>
+    </div>
+
+    {% if display_rows is empty %}
+      <p class="empty-state">Keine Eintraege fuer die gewaehlten Finanzfilter vorhanden.</p>
+    {% else %}
+      <div class="table-wrap">
+        <table class="responsive-table data-table">
+          <thead>
+            <tr>
+              <th scope="col">Code &amp; Vorlage</th>
+              <th scope="col">Parzelle &amp; Antragsteller</th>
+              <th scope="col">Betrag</th>
+              <th scope="col">Status &amp; Faelligkeit</th>
+              <th scope="col">Erinnerung</th>
+              {% if can_mark_paid %}
+                <th scope="col">Aktionen</th>
+              {% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in display_rows %}
+              {% set record = row.record %}
+              {% set pay_badge = record.paymentStatus == 'paid'
+                ? 'badge-success'
+                : (record.paymentStatus == 'unpaid' ? (record.overdueLevel > 0 ? 'badge-danger' : 'badge-warning') : 'badge-neutral') %}
+              {% set pay_label = record.paymentStatus == 'paid'
+                ? 'Bezahlt'
+                : (record.paymentStatus == 'unpaid' ? 'Offen' : (record.paymentStatus == 'waived' ? 'Erlassen' : 'Kostenfrei')) %}
+              <tr>
+                <td data-label="Code &amp; Vorlage">
+                  <div class="tabular-nums">
+                    {% if can_view_permits %}
+                      <a href="{{ path('app_permits_show', {id: record.id}) }}" class="table-primary-link">{{ record.code }}</a>
+                    {% else %}
+                      <strong>{{ record.code }}</strong>
+                    {% endif %}
+                  </div>
+                  <div class="table-subtext">{{ record.templateLabel }}</div>
+                </td>
+
+                <td data-label="Parzelle &amp; Antragsteller">
+                  <div>
+                    <strong class="tabular-nums">Parzelle {{ record.plotNumberDisplay }}</strong>
+                    {% if record.isAnonymized %}
+                      <span class="badge badge-neutral">Anonymisiert</span>
+                    {% else %}
+                      - {{ record.applicantName ?? '-' }}
+                    {% endif %}
+                  </div>
+                  <div class="table-subtext">{{ row.emailDisplay }}</div>
+                </td>
+
+                <td data-label="Betrag" class="tabular-nums">
+                  <strong>{{ row.amountDisplay }}</strong>
+                  {% if row.discountDisplay is not null %}
+                    <div class="table-subtext">Rabatt: -{{ row.discountDisplay }}</div>
+                  {% endif %}
+                </td>
+
+                <td data-label="Status &amp; Faelligkeit">
+                  <span class="badge {{ pay_badge }}">{{ pay_label }}</span>
+                  {% if record.paymentStatus == 'paid' and record.paidAt is not null %}
+                    <div class="table-subtext tabular-nums">Bezahlt am {{ record.paidAt|date('d.m.Y', app_timezone) }}</div>
+                  {% elseif record.paymentStatus == 'unpaid' %}
+                    <div class="table-subtext tabular-nums">
+                      Faellig: {{ record.dueDate|date('d.m.Y', app_timezone) }}
+                      {% if record.overdueLevel > 0 %}
+                        (Stufe {{ record.overdueLevel }})
+                      {% endif %}
+                    </div>
+                  {% endif %}
+                </td>
+
+                <td data-label="Erinnerung" class="tabular-nums">
+                  {% if record.lastReminderAt is not null %}
+                    {{ record.lastReminderAt|date('d.m.Y', app_timezone) }}
+                  {% else %}
+                    -
+                  {% endif %}
+                </td>
+
+                {% if can_mark_paid %}
+                  <td data-label="Aktionen">
+                    <div class="table-actions">
+                      {% if row.canOfferMarkPaid %}
+                        <button
+                          type="button"
+                          class="btn btn-primary btn-sm"
+                          data-row-dialog-target="finance-mark-paid-dialog"
+                          data-row-action="{{ path('app_finance_mark_paid', {id: record.id}) }}"
+                          data-row-csrf="{{ csrf_token('finance_mark_paid_' ~ record.id) }}"
+                          data-row-text-code="{{ record.code }}"
+                          data-row-text-amount="{{ row.amountDisplay }}"
+                          data-row-field-paid_date="{{ today_berlin_ymd }}"
+                          data-row-field-send_email="1"
+                        >
+                          Bezahlt
+                        </button>
+                      {% endif %}
+
+                      {% if row.canOfferRemind %}
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm"
+                          data-row-dialog-target="finance-remind-dialog"
+                          data-row-action="{{ path('app_finance_remind', {id: record.id}) }}"
+                          data-row-csrf="{{ csrf_token('finance_remind_' ~ record.id) }}"
+                          data-row-text-code="{{ record.code }}"
+                          data-row-text-sepa="{{ record.sepaReference }}"
+                          data-row-text-cooldown="{{ record.canSendReminder ? 'Bereit fuer Erinnerung' : 'Hinweis: 7-Tage-Sperrfrist noch aktiv' }}"
+                          data-row-field-force_manual="{{ record.canSendReminder ? '0' : '1' }}"
+                        >
+                          Erinnern
+                        </button>
+                      {% endif %}
+                    </div>
+                  </td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if list_page.totalPages > 1 %}
+        <nav class="pagination" aria-label="Seitennavigation Zahlungsuebersicht">
+          {% if list_page.page > 1 %}
+            <a
+              href="{{ path('app_finance_index', {year: selected_year, status: filter.status, page: list_page.page - 1}) }}"
+              class="btn btn-secondary btn-sm"
+            >
+              Zurueck
+            </a>
+          {% endif %}
+          <span class="pagination-status tabular-nums">
+            Seite {{ list_page.page }} von {{ list_page.totalPages }}
+          </span>
+          {% if list_page.page < list_page.totalPages %}
+            <a
+              href="{{ path('app_finance_index', {year: selected_year, status: filter.status, page: list_page.page + 1}) }}"
+              class="btn btn-secondary btn-sm"
+            >
+              Weiter
+            </a>
+          {% endif %}
+        </nav>
+      {% endif %}
+    {% endif %}
+  </section>
+
+  {% if can_mark_paid %}
+    <dialog id="finance-mark-paid-dialog" class="app-dialog" aria-labelledby="finance-mark-paid-title">
+      <form method="post" action="{{ path('app_finance_index') }}" class="stack-form">
+        <input type="hidden" name="_token" value="">
+        <input type="hidden" name="return_year" value="{{ selected_year }}">
+        <input type="hidden" name="return_status" value="{{ filter.status }}">
+        <input type="hidden" name="return_page" value="{{ list_page.page }}">
+
+        <div class="dialog-header">
+          <h2 id="finance-mark-paid-title" class="dialog-title">Zahlung verbuchen</h2>
+        </div>
+
+        <p class="card-text">
+          Genehmigung <strong class="tabular-nums" data-dialog-text="code">-</strong>
+          (<span class="tabular-nums" data-dialog-text="amount">-</span>) als bezahlt markieren.
+        </p>
+
+        <div class="form-field">
+          <label for="finance-mark-paid-date" class="form-label">Zahlungsdatum (Europe/Berlin)</label>
+          <input
+            id="finance-mark-paid-date"
+            name="paid_date"
+            type="date"
+            value="{{ today_berlin_ymd }}"
+            class="form-input"
+          >
+        </div>
+
+        <label class="checkbox-item">
+          <input id="finance-mark-paid-send-email" name="send_email" type="checkbox" value="1" checked>
+          <span>Zahlungsbestaetigung per E-Mail senden</span>
+        </label>
+
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          <button type="submit" class="btn btn-primary">Als bezahlt verbuchen</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="finance-remind-dialog" class="app-dialog" aria-labelledby="finance-remind-title">
+      <form method="post" action="{{ path('app_finance_index') }}" class="stack-form">
+        <input type="hidden" name="_token" value="">
+        <input type="hidden" name="return_year" value="{{ selected_year }}">
+        <input type="hidden" name="return_status" value="{{ filter.status }}">
+        <input type="hidden" name="return_page" value="{{ list_page.page }}">
+
+        <div class="dialog-header">
+          <h2 id="finance-remind-title" class="dialog-title">Zahlungserinnerung senden</h2>
+        </div>
+
+        <p class="card-text">
+          Erinnerung fuer Genehmigung <strong class="tabular-nums" data-dialog-text="code">-</strong>
+          (Verwendungszweck: <span class="tabular-nums" data-dialog-text="sepa">-</span>).
+        </p>
+
+        <p class="table-subtext" data-dialog-text="cooldown">-</p>
+
+        <label class="checkbox-item">
+          <input id="finance-remind-force-manual" name="force_manual" type="checkbox" value="1">
+          <span>7-Tage-Sperrfrist manuell ueberschreiben</span>
+        </label>
+
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          <button type="submit" class="btn btn-primary">Erinnerung senden</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="finance-batch-remind-dialog" class="app-dialog" aria-labelledby="finance-batch-remind-title">
+      <form method="post" action="{{ path('app_finance_reminders_send_due') }}" class="stack-form">
+        <input type="hidden" name="_token" value="{{ csrf_token('finance_reminders_send_due') }}">
+        <input type="hidden" name="return_year" value="{{ selected_year }}">
+        <input type="hidden" name="return_status" value="{{ filter.status }}">
+        <input type="hidden" name="return_page" value="{{ list_page.page }}">
+
+        <div class="dialog-header">
+          <h2 id="finance-batch-remind-title" class="dialog-title">Alle faelligen Genehmigungen erinnern</h2>
+        </div>
+
+        <p class="card-text">
+          Versendet Zahlungserinnerungen an alle ueberfaelligen, aktiven und nicht anonymisierten Genehmigungen
+          ausserhalb der 7-Tage-Sperrfrist (aktuell ueberfaellig: <strong class="tabular-nums">{{ overdue_total_count }}</strong>).
+        </p>
+
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          <button type="submit" class="btn btn-primary">Jetzt versenden</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+{% endblock %}

@@ -308,6 +308,32 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
             $counter->getCount(),
             'Expected delta === 0 SQL queries on /vouchers when scaling from 2 to 8 vouchers.',
         );
+
+        // Finance overview (/finance) scaling guard: 8 vs. 14 permits (with paid_at populated) -> delta === 0!
+        $counter->start();
+        $this->client->request('GET', '/finance?year=2026&status=all');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $financeQueriesBaseline = $counter->getCount();
+        self::assertLessThanOrEqual(8, $financeQueriesBaseline);
+
+        for ($i = 9; $i <= 14; ++$i) {
+            $extraPermit = $this->makePermit($i, $blindIndex);
+            $extraPermit->markPaid($this->clock->now());
+            $this->entityManager->persist($extraPermit);
+        }
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $counter->start();
+        $this->client->request('GET', '/finance?year=2026&status=all');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame(
+            $financeQueriesBaseline,
+            $counter->getCount(),
+            'Expected delta === 0 SQL queries on /finance when scaling permits.',
+        );
     }
 
     public function testHistoryOverviewHasZeroNPlusOneScalingDelta(): void

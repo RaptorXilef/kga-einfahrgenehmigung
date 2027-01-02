@@ -29,6 +29,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_permits_created_at', columns: ['created_at'])]
 #[ORM\Index(name: 'idx_permits_lifecycle_dates', columns: ['lifecycle_state', 'valid_from', 'valid_until'])]
 #[ORM\Index(name: 'idx_permits_payment_lifecycle', columns: ['payment_status', 'lifecycle_state'])]
+#[ORM\Index(name: 'idx_permits_payment_paid_at', columns: ['payment_status', 'paid_at'])]
 #[ORM\Index(name: 'idx_permits_plot_dates', columns: ['plot_number', 'lifecycle_state', 'valid_from', 'valid_until'])]
 class PermitEntity
 {

@@ -442,4 +442,290 @@ final class PermitRepository extends ServiceEntityRepository
 
         return $qb;
     }
+
+    /**
+     * Lightweight non-PII scalar DBAL projection for revenue analytics (zero decryption overhead).
+     * Uses a padded +/-1+ day UTC window when $selectedYear is provided; exact Europe/Berlin bucketing
+     * happens in PHP to preserve exact year-rollover boundaries across MariaDB and SQLite.
+     *
+     * @return list<array{
+     *     paid_at: string,
+     *     created_at: string,
+     *     price_cents: int,
+     *     discount_cents: int,
+     *     payment_status: string,
+     *     lifecycle_state: string,
+     *     template_key: string,
+     *     vehicle_type: string
+     * }>
+     */
+    public function findFinanceRevenueScalarRows(?int $selectedYear): array
+    {
+        $conn = $this->getEntityManager()->getConnection();
+        $sql = 'SELECT paid_at, created_at, price_cents, discount_cents, payment_status, lifecycle_state, template_key, vehicle_type '
+            .'FROM permits '
+            .'WHERE payment_status = :paidStatus '
+            .'AND paid_at IS NOT NULL '
+            .'AND lifecycle_state != :cancelledState';
+        $params = [
+            'paidStatus' => PermitPaymentStatus::PAID->value,
+            'cancelledState' => PermitLifecycleState::CANCELLED->value,
+        ];
+
+        if ($selectedYear !== null) {
+            $sql .= ' AND paid_at >= :fromUtc AND paid_at <= :toUtc';
+            $params['fromUtc'] = sprintf('%04d-12-30 00:00:00', $selectedYear - 1);
+            $params['toUtc'] = sprintf('%04d-01-02 23:59:59', $selectedYear + 1);
+        }
+
+        $sql .= ' ORDER BY paid_at ASC, id ASC';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $conn->executeQuery($sql, $params)->fetchAllAssociative();
+        $result = [];
+
+        foreach ($rows as $row) {
+            $paidAt = $row['paid_at'] ?? null;
+            $createdAt = $row['created_at'] ?? null;
+            if (!is_string($paidAt) || $paidAt === '' || !is_string($createdAt) || $createdAt === '') {
+                continue;
+            }
+
+            $result[] = [
+                'paid_at' => $paidAt,
+                'created_at' => $createdAt,
+                'price_cents' => is_numeric($row['price_cents'] ?? null) ? (int) $row['price_cents'] : 0,
+                'discount_cents' => is_numeric($row['discount_cents'] ?? null) ? (int) $row['discount_cents'] : 0,
+                'payment_status' => is_string($row['payment_status'] ?? null) ? $row['payment_status'] : '',
+                'lifecycle_state' => is_string($row['lifecycle_state'] ?? null) ? $row['lifecycle_state'] : '',
+                'template_key' => is_string($row['template_key'] ?? null) ? $row['template_key'] : '',
+                'vehicle_type' => is_string($row['vehicle_type'] ?? null) ? $row['vehicle_type'] : '',
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Single scalar DBAL query for open unpaid receivables (non-cancelled).
+     *
+     * @return list<array{price_cents: int, created_at: string, valid_from: string}>
+     */
+    public function findOpenReceivablesScalarRows(): array
+    {
+        $conn = $this->getEntityManager()->getConnection();
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $conn->executeQuery(
+            'SELECT price_cents, created_at, valid_from FROM permits '
+            .'WHERE payment_status = :unpaidStatus AND lifecycle_state != :cancelledState',
+            [
+                'unpaidStatus' => PermitPaymentStatus::UNPAID->value,
+                'cancelledState' => PermitLifecycleState::CANCELLED->value,
+            ],
+        )->fetchAllAssociative();
+
+        $result = [];
+        foreach ($rows as $row) {
+            $createdAt = $row['created_at'] ?? null;
+            $validFrom = $row['valid_from'] ?? null;
+            if (!is_string($createdAt) || $createdAt === '' || !is_string($validFrom) || $validFrom === '') {
+                continue;
+            }
+
+            $result[] = [
+                'price_cents' => is_numeric($row['price_cents'] ?? null) ? (int) $row['price_cents'] : 0,
+                'created_at' => $createdAt,
+                'valid_from' => $validFrom,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Lightweight ID/metadata pre-query for paginated /finance list (avoids decrypting rows outside current page).
+     *
+     * @return list<array{
+     *     id: string,
+     *     payment_status: string,
+     *     lifecycle_state: string,
+     *     paid_at: ?string,
+     *     created_at: string,
+     *     valid_from: string
+     * }>
+     */
+    public function findFinanceCandidateMetadata(string $status, ?int $year): array
+    {
+        $conn = $this->getEntityManager()->getConnection();
+        $where = [];
+        $params = [];
+
+        if ($status === 'unpaid' || $status === 'overdue') {
+            $where[] = 'payment_status = :unpaidStatus';
+            $where[] = 'lifecycle_state != :cancelledState';
+            $params['unpaidStatus'] = PermitPaymentStatus::UNPAID->value;
+            $params['cancelledState'] = PermitLifecycleState::CANCELLED->value;
+        } elseif ($status === 'paid') {
+            $where[] = 'payment_status = :paidStatus';
+            $where[] = 'lifecycle_state != :cancelledState';
+            $params['paidStatus'] = PermitPaymentStatus::PAID->value;
+            $params['cancelledState'] = PermitLifecycleState::CANCELLED->value;
+
+            if ($year !== null) {
+                $where[] = 'paid_at >= :fromUtc AND paid_at <= :toUtc';
+                $params['fromUtc'] = sprintf('%04d-12-30 00:00:00', $year - 1);
+                $params['toUtc'] = sprintf('%04d-01-02 23:59:59', $year + 1);
+            }
+        } elseif ($status === 'waived') {
+            $where[] = 'payment_status = :waivedStatus';
+            $where[] = 'lifecycle_state != :cancelledState';
+            $params['waivedStatus'] = PermitPaymentStatus::WAIVED->value;
+            $params['cancelledState'] = PermitLifecycleState::CANCELLED->value;
+
+            if ($year !== null) {
+                $where[] = 'created_at >= :fromUtc AND created_at <= :toUtc';
+                $params['fromUtc'] = sprintf('%04d-12-30 00:00:00', $year - 1);
+                $params['toUtc'] = sprintf('%04d-01-02 23:59:59', $year + 1);
+            }
+        } elseif ($year !== null) {
+            $where[] = '((paid_at IS NOT NULL AND paid_at >= :fromUtc AND paid_at <= :toUtc) '
+                .'OR (paid_at IS NULL AND created_at >= :fromUtc AND created_at <= :toUtc))';
+            $params['fromUtc'] = sprintf('%04d-12-30 00:00:00', $year - 1);
+            $params['toUtc'] = sprintf('%04d-01-02 23:59:59', $year + 1);
+        }
+
+        $sql = 'SELECT id, payment_status, lifecycle_state, paid_at, created_at, valid_from FROM permits';
+        if ($where !== []) {
+            $sql .= ' WHERE '.implode(' AND ', $where);
+        }
+        $sql .= ' ORDER BY COALESCE(paid_at, created_at) DESC, created_at DESC, id DESC';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $conn->executeQuery($sql, $params)->fetchAllAssociative();
+        $result = [];
+
+        foreach ($rows as $row) {
+            $id = $row['id'] ?? null;
+            $createdAt = $row['created_at'] ?? null;
+            $validFrom = $row['valid_from'] ?? null;
+            if (!is_string($id) || $id === '' || !is_string($createdAt) || $createdAt === '' || !is_string($validFrom) || $validFrom === '') {
+                continue;
+            }
+
+            $paidAt = $row['paid_at'] ?? null;
+            $result[] = [
+                'id' => $id,
+                'payment_status' => is_string($row['payment_status'] ?? null) ? $row['payment_status'] : '',
+                'lifecycle_state' => is_string($row['lifecycle_state'] ?? null) ? $row['lifecycle_state'] : '',
+                'paid_at' => is_string($paidAt) && $paidAt !== '' ? $paidAt : null,
+                'created_at' => $createdAt,
+                'valid_from' => $validFrom,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Fetches PermitEntity instances for a bounded page of IDs in 1 query, preserving the exact ID order.
+     *
+     * @param list<string> $ids
+     *
+     * @return list<PermitEntity>
+     */
+    public function findByIdsPreservingOrder(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        /** @var list<PermitEntity> $entities */
+        $entities = $this->createQueryBuilder('p')
+            ->where('p.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->getResult();
+
+        $byId = [];
+        foreach ($entities as $entity) {
+            $byId[$entity->getId()] = $entity;
+        }
+
+        $ordered = [];
+        foreach ($ids as $id) {
+            if (isset($byId[$id])) {
+                $ordered[] = $byId[$id];
+            }
+        }
+
+        return $ordered;
+    }
+
+    /**
+     * Fetches active, non-anonymized, non-suspended unpaid permits for payment reminder evaluation.
+     *
+     * @return list<PermitEntity>
+     */
+    public function findDueReminderCandidateEntities(): array
+    {
+        /** @var list<PermitEntity> $entities */
+        $entities = $this->createQueryBuilder('p')
+            ->where('p.paymentStatus = :unpaid')
+            ->andWhere('p.lifecycleState = :active')
+            ->andWhere('p.isAnonymized = false')
+            ->andWhere('p.isSuspended = false')
+            ->setParameter('unpaid', PermitPaymentStatus::UNPAID->value)
+            ->setParameter('active', PermitLifecycleState::ACTIVE->value)
+            ->orderBy('p.createdAt', 'ASC')
+            ->addOrderBy('p.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $entities;
+    }
+
+    /**
+     * Fetches permits for Finance CSV export with a padded UTC window; exact Europe/Berlin
+     * year filtering happens in PermitFinanceAdapter.
+     *
+     * @return list<PermitEntity>
+     */
+    public function findForFinanceCsvExport(int $year, string $scope): array
+    {
+        $qb = $this->createQueryBuilder('p');
+        $fromUtc = new \DateTimeImmutable(sprintf('%04d-12-30 00:00:00', $year - 1), new \DateTimeZone('UTC'));
+        $toUtc = new \DateTimeImmutable(sprintf('%04d-01-02 23:59:59', $year + 1), new \DateTimeZone('UTC'));
+
+        if ($scope === 'paid') {
+            $qb->where('p.paymentStatus = :paidStatus')
+                ->andWhere('p.lifecycleState != :cancelledState')
+                ->andWhere('p.paidAt IS NOT NULL')
+                ->andWhere('p.paidAt >= :fromUtc')
+                ->andWhere('p.paidAt <= :toUtc')
+                ->setParameter('paidStatus', PermitPaymentStatus::PAID->value)
+                ->setParameter('cancelledState', PermitLifecycleState::CANCELLED->value)
+                ->setParameter('fromUtc', $fromUtc, Types::DATETIME_IMMUTABLE)
+                ->setParameter('toUtc', $toUtc, Types::DATETIME_IMMUTABLE)
+                ->orderBy('p.paidAt', 'ASC')
+                ->addOrderBy('p.id', 'ASC');
+        } elseif ($scope === 'unpaid') {
+            $qb->where('p.paymentStatus = :unpaidStatus')
+                ->andWhere('p.lifecycleState != :cancelledState')
+                ->setParameter('unpaidStatus', PermitPaymentStatus::UNPAID->value)
+                ->setParameter('cancelledState', PermitLifecycleState::CANCELLED->value)
+                ->orderBy('p.createdAt', 'ASC')
+                ->addOrderBy('p.id', 'ASC');
+        } else {
+            $qb->where('(p.paidAt IS NOT NULL AND p.paidAt >= :fromUtc AND p.paidAt <= :toUtc) OR (p.paidAt IS NULL AND p.createdAt >= :fromUtc AND p.createdAt <= :toUtc)')
+                ->setParameter('fromUtc', $fromUtc, Types::DATETIME_IMMUTABLE)
+                ->setParameter('toUtc', $toUtc, Types::DATETIME_IMMUTABLE)
+                ->orderBy('p.createdAt', 'ASC')
+                ->addOrderBy('p.id', 'ASC');
+        }
+
+        /** @var list<PermitEntity> $entities */
+        $entities = $qb->getQuery()->getResult();
+
+        return $entities;
+    }
 }

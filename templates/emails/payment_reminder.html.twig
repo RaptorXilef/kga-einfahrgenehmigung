@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8">
+    <title>{{ association_name }} - Zahlungserinnerung {{ permit_code }}</title>
+  </head>
+  <body>
+    <h1>{{ association_name }} - Zahlungserinnerung</h1>
+    <p>Guten Tag {{ applicant_name }},</p>
+    <p>
+      fuer Ihre Einfahrgenehmigung <strong>{{ permit_code }}</strong> wurde bislang noch kein Zahlungseingang verbucht.
+    </p>
+    <ul>
+      <li>Vorlage: {{ template_label }}</li>
+      <li>Parzelle: {{ plot_number }}</li>
+      <li>Zeitraum: {{ valid_from }} bis {{ valid_until }}</li>
+      <li>Offener Betrag: <strong>{{ amount_formatted }}</strong></li>
+      <li>Faellig am: {{ due_date }}</li>
+      <li>Verwendungszweck: <strong>{{ sepa_reference }}</strong></li>
+    </ul>
+    <p>
+      Bitte ueberweisen Sie den offenen Betrag unter Angabe des Verwendungszwecks.
+      Falls Sie den Betrag bereits ueberwiesen haben, betrachten Sie diese Nachricht bitte als gegenstandslos.
+    </p>
+  </body>
+</html>

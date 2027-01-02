@@ -32,6 +32,11 @@ deptrac:
         - type: directory
           value: src/Finance/Domain/.*
 
+    - name: ReportingDomain
+      collectors:
+        - type: directory
+          value: src/Reporting/Domain/.*
+
     - name: SystemDomain
       collectors:
         - type: directory
@@ -96,8 +101,13 @@ deptrac:
 
     - name: Reporting
       collectors:
-        - type: directory
-          value: src/Reporting/.*
+        - type: bool
+          must:
+            - type: directory
+              value: src/Reporting/.*
+          must_not:
+            - type: directory
+              value: src/Reporting/Domain/.*
 
     - name: System
       collectors:
@@ -160,6 +170,11 @@ deptrac:
       - Contracts
       - Vendor
 
+    ReportingDomain:
+      - SharedKernelDomain
+      - Contracts
+      - Vendor
+
     SystemDomain:
       - SharedKernelDomain
       - Contracts
@@ -211,6 +226,7 @@ deptrac:
 
     Finance:
       - FinanceDomain
+      - ReportingDomain
       - SharedKernelDomain
       - SharedKernel
       - Contracts
@@ -218,6 +234,7 @@ deptrac:
       - Vendor
 
     Reporting:
+      - ReportingDomain
       - SharedKernelDomain
       - SharedKernel
       - Contracts

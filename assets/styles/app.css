@@ -2004,6 +2004,96 @@
       padding: var(--space-4);
     }
   }
+
+  /* Phase 5A: Finance Analytics, Strict-CSP SVG Charts & Export Toolbar */
+  .finance-toolbar-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: var(--space-4);
+  }
+
+  .finance-export-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-3);
+  }
+
+  .revenue-chart-grid-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    align-items: start;
+  }
+
+  .finance-breakdown-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    align-items: start;
+  }
+
+  .revenue-chart-wrap {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .revenue-chart-svg {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+  }
+
+  .revenue-chart-grid {
+    stroke: var(--border-subtle);
+    stroke-width: 1;
+  }
+
+  .revenue-chart-baseline {
+    stroke: var(--border-strong);
+    stroke-width: 1.5;
+  }
+
+  .revenue-chart-bar {
+    fill: var(--accent-primary);
+  }
+
+  .revenue-chart-bar-zero {
+    fill: var(--border-strong);
+  }
+
+  .revenue-chart-axis-y,
+  .revenue-chart-axis-x {
+    fill: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .finance-details-table {
+    border-top: 1px solid var(--border-subtle);
+    padding-top: var(--space-3);
+  }
+
+  .finance-details-summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    padding: var(--space-1) 0;
+  }
+
+  @media screen and (max-width: 64rem) {
+    .revenue-chart-grid-layout,
+    .finance-breakdown-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
 }
 
 @layer modals {
