@@ -8,6 +8,7 @@ use App\Contracts\Audit\AuditActor;
 use App\Contracts\Audit\AuditEntry;
 use App\Contracts\Audit\AuditLoggerInterface;
 use App\Contracts\Crypto\BlindIndexInterface;
+use App\Contracts\Mail\EmailTemplateRendererInterface;
 use App\Contracts\Voucher\VoucherCheckoutPortInterface;
 use App\Contracts\Voucher\VoucherQuoteRequest;
 use App\Contracts\Voucher\VoucherRedemptionException;
@@ -52,6 +53,7 @@ final readonly class PublicPermitVerificationService
         private ClockInterface $clock,
         private MailerInterface $mailer,
         private Environment $twig,
+        private EmailTemplateRendererInterface $emailTemplateRenderer,
         private AuditLoggerInterface $auditLogger,
         #[Autowire(param: 'app.association_name')]
         private string $associationName,
@@ -88,7 +90,6 @@ final readonly class PublicPermitVerificationService
         $finalPrice = $basePrice;
         $discountCents = 0;
         $normalizedVoucherCode = null;
-        $voucherLabel = null;
 
         if ($voucherCode !== null && trim($voucherCode) !== '') {
             $quote = $this->voucherCheckout->previewQuote(new VoucherQuoteRequest(
@@ -101,7 +102,6 @@ final readonly class PublicPermitVerificationService
                 $normalizedVoucherCode = $quote->normalizedCode;
                 $discountCents = $quote->discountCents;
                 $finalPrice = MoneyCents::fromCents($quote->finalPriceCents);
-                $voucherLabel = $quote->discountLabel;
             }
         }
 
@@ -153,66 +153,43 @@ final readonly class PublicPermitVerificationService
         $verifyUrl = sprintf('%s/verify?token=%s', rtrim($baseUrl, '/'), rawurlencode($rawToken));
         $expiresAtLocal = $verification->getExpiresAt()->setTimezone(AppTimezone::default())->format('d.m.Y H:i');
         $discountFormatted = MoneyCents::fromCents($discountCents)->toEuroFormatted();
-
-        $htmlBody = $this->twig->render('emails/permit_verification.html.twig', [
-            'association_name' => $this->associationName,
-            'applicant_name' => trim($firstName.' '.$lastName),
-            'template_label' => $template->label,
-            'valid_from' => $validFrom->setTimezone(AppTimezone::default())->format('d.m.Y'),
-            'valid_until' => $validUntil->setTimezone(AppTimezone::default())->format('d.m.Y'),
-            'plot_number' => $plotNumber->toDisplay(),
-            'price_formatted' => $finalPrice->toEuroFormatted(),
-            'base_price_formatted' => $basePrice->toEuroFormatted(),
-            'voucher_code' => $normalizedVoucherCode,
-            'voucher_label' => $voucherLabel,
-            'discount_cents' => $discountCents,
-            'discount_formatted' => $discountFormatted,
-            'verify_url' => $verifyUrl,
-            'short_code' => $shortCode,
-            'expires_at' => $expiresAtLocal,
-        ]);
-
-        $textLines = [
-            sprintf('%s - Bestaetigung Ihrer Einfahrgenehmigung', $this->associationName),
-            '',
-            sprintf('Guten Tag %s,', trim($firstName.' '.$lastName)),
-            '',
-            'bitte bestaetigen Sie Ihre E-Mail-Adresse, um Ihren Antrag auf Einfahrgenehmigung abzuschliessen.',
-            sprintf('Vorlage: %s', $template->label),
-            sprintf(
-                'Zeitraum: %s bis %s | Parzelle: %s | Gebuehr: %s',
-                $validFrom->setTimezone(AppTimezone::default())->format('d.m.Y'),
-                $validUntil->setTimezone(AppTimezone::default())->format('d.m.Y'),
-                $plotNumber->toDisplay(),
-                $finalPrice->toEuroFormatted(),
-            ),
-        ];
-
-        if ($normalizedVoucherCode !== null && $discountCents > 0) {
-            $textLines[] = sprintf(
+        $rabattHinweis = ($normalizedVoucherCode !== null && $discountCents > 0)
+            ? sprintf(
                 'Gutschein: %s (Rabatt: -%s, regulaer: %s)',
                 $normalizedVoucherCode,
                 $discountFormatted,
                 $basePrice->toEuroFormatted(),
-            );
-        }
+            )
+            : '';
 
-        $textLines = array_merge($textLines, [
-            '',
-            'Direktlink zur Bestaetigung:',
-            $verifyUrl,
-            '',
-            sprintf('Alternativ koennen Sie diesen 6-stelligen Bestaetigungscode auf der Webseite eingeben: %s', $shortCode),
-            sprintf('Gueltig bis: %s Uhr', $expiresAtLocal),
+        $rendered = $this->emailTemplateRenderer->render('permit_verification', [
+            'vereinsname' => $this->associationName,
+            'name' => trim($firstName.' '.$lastName),
+            'vorlage' => $template->label,
+            'gueltig_von' => $validFrom->setTimezone(AppTimezone::default())->format('d.m.Y'),
+            'gueltig_bis' => $validUntil->setTimezone(AppTimezone::default())->format('d.m.Y'),
+            'parzelle' => $plotNumber->toDisplay(),
+            'betrag' => $finalPrice->toEuroFormatted(),
+            'rabatt_hinweis' => $rabattHinweis,
+            'link' => $verifyUrl,
+            'kurzcode' => $shortCode,
+            'ablauf_am' => $expiresAtLocal,
+            'gueltigkeit_minuten' => (string) self::VERIFICATION_TTL_MINUTES,
         ]);
 
-        $textBody = implode("\n", $textLines);
+        $htmlBody = $this->twig->render('emails/rendered_template.html.twig', [
+            'subject' => $rendered->subject,
+            'association_name' => $this->associationName,
+            'paragraphs' => $rendered->paragraphs,
+            'cta_url' => $verifyUrl,
+            'cta_label' => 'Direktlink zur Bestaetigung',
+        ]);
 
         $message = (new Email())
             ->from(new Address($this->mailFrom, $this->associationName))
             ->to($email->toString())
-            ->subject(sprintf('[%s] Bitte bestaetigen Sie Ihren Antrag auf Einfahrgenehmigung', $this->associationName))
-            ->text($textBody)
+            ->subject($rendered->subject)
+            ->text($rendered->textBody)
             ->html($htmlBody);
 
         $this->mailer->send($message);

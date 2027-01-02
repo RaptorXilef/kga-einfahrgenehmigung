@@ -10,6 +10,7 @@ use App\Contracts\Audit\AuditLoggerInterface;
 use App\Contracts\Finance\FinanceOperationException;
 use App\Contracts\Finance\FinancePermitPortInterface;
 use App\Contracts\Finance\FinancePermitRecordDto;
+use App\Contracts\Mail\EmailTemplateRendererInterface;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\MoneyCents;
 use App\SharedKernel\Domain\Time\AppTimezone;
@@ -27,6 +28,7 @@ final readonly class FinancePaymentService
         private ClockInterface $clock,
         private MailerInterface $mailer,
         private Environment $twig,
+        private EmailTemplateRendererInterface $emailTemplateRenderer,
         #[Autowire(param: 'app.association_name')]
         private string $associationName = 'KGA Einfahrgenehmigung',
         #[Autowire(param: 'app.mail_from')]
@@ -129,6 +131,26 @@ final readonly class FinancePaymentService
         return $updated;
     }
 
+    public function previewBatchDueReminders(): FinanceBatchReminderResult
+    {
+        $candidates = $this->permitPort->findDueForReminder(100);
+        $eligibleCount = 0;
+        $skippedCount = 0;
+
+        foreach ($candidates as $record) {
+            if ($this->isEligibleForBatchReminder($record)) {
+                ++$eligibleCount;
+            } else {
+                ++$skippedCount;
+            }
+        }
+
+        return new FinanceBatchReminderResult(
+            sentCount: $eligibleCount,
+            skippedCount: $skippedCount,
+        );
+    }
+
     public function sendBatchDueReminders(AuditActor $actor, ?string $ipAddress): FinanceBatchReminderResult
     {
         $candidates = $this->permitPort->findDueForReminder(100);
@@ -138,15 +160,7 @@ final readonly class FinancePaymentService
         $skippedCount = 0;
 
         foreach ($candidates as $record) {
-            if (
-                $record->isAnonymized
-                || $record->isSuspended
-                || $record->lifecycleState !== 'active'
-                || $record->paymentStatus !== 'unpaid'
-                || !$record->canSendReminder
-                || $record->applicantEmail === null
-                || trim($record->applicantEmail) === ''
-            ) {
+            if (!$this->isEligibleForBatchReminder($record)) {
                 ++$skippedCount;
                 continue;
             }
@@ -172,6 +186,17 @@ final readonly class FinancePaymentService
             sentCount: $sentCount,
             skippedCount: $skippedCount,
         );
+    }
+
+    private function isEligibleForBatchReminder(FinancePermitRecordDto $record): bool
+    {
+        return !$record->isAnonymized
+            && !$record->isSuspended
+            && $record->lifecycleState === 'active'
+            && $record->paymentStatus === 'unpaid'
+            && $record->canSendReminder
+            && $record->applicantEmail !== null
+            && trim($record->applicantEmail) !== '';
     }
 
     private function resolvePaidAtUtc(?string $berlinDateYmd): \DateTimeImmutable
@@ -205,36 +230,29 @@ final readonly class FinancePaymentService
         $validUntilFormatted = $record->validUntil->setTimezone($berlinTz)->format('d.m.Y');
         $recipientName = $record->applicantName ?? 'Antragsteller';
 
-        $htmlBody = $this->twig->render('emails/payment_confirmed.html.twig', [
-            'association_name' => $this->associationName,
-            'applicant_name' => $recipientName,
-            'permit_code' => $record->code,
-            'template_label' => $record->templateLabel,
-            'plot_number' => $record->plotNumberDisplay,
-            'valid_from' => $validFromFormatted,
-            'valid_until' => $validUntilFormatted,
-            'amount_formatted' => $amountFormatted,
-            'paid_date' => $paidDateFormatted,
+        $rendered = $this->emailTemplateRenderer->render('payment_confirmed', [
+            'vereinsname' => $this->associationName,
+            'name' => $recipientName,
+            'code' => $record->code,
+            'vorlage' => $record->templateLabel,
+            'parzelle' => $record->plotNumberDisplay,
+            'gueltig_von' => $validFromFormatted,
+            'gueltig_bis' => $validUntilFormatted,
+            'betrag' => $amountFormatted,
+            'bezahlt_am' => $paidDateFormatted,
         ]);
 
-        $textBody = implode("\n", [
-            sprintf('%s - Zahlungsbestaetigung (%s)', $this->associationName, $record->code),
-            '',
-            sprintf('Guten Tag %s,', $recipientName),
-            '',
-            sprintf('wir bestaetigen den Zahlungseingang fuer Ihre Einfahrgenehmigung %s.', $record->code),
-            sprintf('Vorlage: %s', $record->templateLabel),
-            sprintf('Parzelle: %s', $record->plotNumberDisplay),
-            sprintf('Zeitraum: %s bis %s', $validFromFormatted, $validUntilFormatted),
-            sprintf('Bezahlter Betrag: %s', $amountFormatted),
-            sprintf('Zahlungsdatum: %s', $paidDateFormatted),
+        $htmlBody = $this->twig->render('emails/rendered_template.html.twig', [
+            'subject' => $rendered->subject,
+            'association_name' => $this->associationName,
+            'paragraphs' => $rendered->paragraphs,
         ]);
 
         $message = (new Email())
             ->from(new Address($this->mailFrom, $this->associationName))
             ->to($record->applicantEmail)
-            ->subject(sprintf('[%s] Zahlungsbestaetigung fuer Genehmigung %s', $this->associationName, $record->code))
-            ->text($textBody)
+            ->subject($rendered->subject)
+            ->text($rendered->textBody)
             ->html($htmlBody);
 
         $this->mailer->send($message);
@@ -251,38 +269,30 @@ final readonly class FinancePaymentService
         $validUntilFormatted = $record->validUntil->setTimezone($berlinTz)->format('d.m.Y');
         $recipientName = $record->applicantName ?? 'Antragsteller';
 
-        $htmlBody = $this->twig->render('emails/payment_reminder.html.twig', [
-            'association_name' => $this->associationName,
-            'applicant_name' => $recipientName,
-            'permit_code' => $record->code,
-            'template_label' => $record->templateLabel,
-            'plot_number' => $record->plotNumberDisplay,
-            'valid_from' => $validFromFormatted,
-            'valid_until' => $validUntilFormatted,
-            'amount_formatted' => $amountFormatted,
-            'due_date' => $dueDateFormatted,
-            'sepa_reference' => $record->sepaReference,
+        $rendered = $this->emailTemplateRenderer->render('payment_reminder', [
+            'vereinsname' => $this->associationName,
+            'name' => $recipientName,
+            'code' => $record->code,
+            'vorlage' => $record->templateLabel,
+            'parzelle' => $record->plotNumberDisplay,
+            'gueltig_von' => $validFromFormatted,
+            'gueltig_bis' => $validUntilFormatted,
+            'betrag' => $amountFormatted,
+            'faellig_am' => $dueDateFormatted,
+            'verwendungszweck' => $record->sepaReference,
         ]);
 
-        $textBody = implode("\n", [
-            sprintf('%s - Zahlungserinnerung (%s)', $this->associationName, $record->code),
-            '',
-            sprintf('Guten Tag %s,', $recipientName),
-            '',
-            sprintf('fuer Ihre Einfahrgenehmigung %s wurde bislang noch kein Zahlungseingang verbucht.', $record->code),
-            sprintf('Offener Betrag: %s', $amountFormatted),
-            sprintf('Faellig am: %s', $dueDateFormatted),
-            sprintf('Verwendungszweck: %s', $record->sepaReference),
-            sprintf('Zeitraum: %s bis %s (Parzelle %s)', $validFromFormatted, $validUntilFormatted, $record->plotNumberDisplay),
-            '',
-            'Falls Sie den Betrag bereits ueberwiesen haben, betrachten Sie diese Erinnerung bitte als gegenstandslos.',
+        $htmlBody = $this->twig->render('emails/rendered_template.html.twig', [
+            'subject' => $rendered->subject,
+            'association_name' => $this->associationName,
+            'paragraphs' => $rendered->paragraphs,
         ]);
 
         $message = (new Email())
             ->from(new Address($this->mailFrom, $this->associationName))
             ->to($record->applicantEmail)
-            ->subject(sprintf('[%s] Zahlungserinnerung fuer Genehmigung %s', $this->associationName, $record->code))
-            ->text($textBody)
+            ->subject($rendered->subject)
+            ->text($rendered->textBody)
             ->html($htmlBody);
 
         $this->mailer->send($message);

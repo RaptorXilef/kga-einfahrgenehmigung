@@ -278,6 +278,7 @@ $smokeTests = [
     'tests/Functional/Voucher/Phase4AVoucherWorkflowTest.php',
     'tests/Functional/Permit/Phase4BHistoryPortalWorkflowTest.php',
     'tests/Functional/Finance/Phase5AFinanceAndAnalyticsWorkflowTest.php',
+    'tests/Functional/System/Phase5BEmailTemplatesAndCronWorkflowTest.php',
 ];
 
 /** @var list<array{name: string, cmd: list<string>}> $steps */

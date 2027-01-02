@@ -1,0 +1,68 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}E-Mail-Vorlagen - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}E-Mail-Vorlagen{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">E-Mail-Vorlagen</h1>
+      <p class="page-subtitle">
+        Textvorlagen fuer ausgehende System-E-Mails mit gepruefter Platzhalter-Ersetzung und sicherer Vorschau.
+      </p>
+    </div>
+  </header>
+
+  <section class="card table-card" aria-label="Liste der E-Mail-Vorlagen">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Vorlage</th>
+            <th scope="col">Aktueller Betreff</th>
+            <th scope="col">Status</th>
+            <th scope="col">Zuletzt geaendert</th>
+            <th scope="col">Aktion</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for template in templates %}
+            <tr>
+              <td data-label="Vorlage">
+                <strong>{{ template.label }}</strong>
+                <div class="table-subtext">{{ template.description }}</div>
+              </td>
+              <td data-label="Aktueller Betreff">
+                <span class="email-template-subject-cell">{{ template.subjectTemplate }}</span>
+              </td>
+              <td data-label="Status">
+                {% if template.isCustomized %}
+                  <span class="badge badge-info">Angepasst</span>
+                {% else %}
+                  <span class="badge badge-neutral">Standard</span>
+                {% endif %}
+              </td>
+              <td data-label="Zuletzt geaendert" class="tabular-nums">
+                {% if template.updatedAt is not null %}
+                  {{ template.updatedAt|date('d.m.Y H:i', app_timezone) }}
+                {% else %}
+                  -
+                {% endif %}
+              </td>
+              <td data-label="Aktion">
+                <div class="table-actions">
+                  <a
+                    href="{{ path('app_system_email_templates_edit', {key: template.key}) }}"
+                    class="btn btn-secondary btn-sm"
+                  >
+                    Bearbeiten
+                  </a>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

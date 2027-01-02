@@ -16,6 +16,8 @@ const AUTHENTICATED_ROUTES: readonly string[] = [
   '/account/security',
   '/account/step-up',
   '/system/audit-log',
+  '/system/email-templates',
+  '/system/email-templates/payment_reminder/edit',
   '/permits',
   '/permits/lookup',
   '/permits/create',

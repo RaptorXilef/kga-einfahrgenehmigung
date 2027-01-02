@@ -43,6 +43,7 @@ security:
         - { path: ^/history(/|$), roles: PUBLIC_ACCESS }
         - { path: ^/api/permit/, roles: PUBLIC_ACCESS }
         - { path: ^/api/cron/spam-sync$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cron/payment-reminders$, roles: PUBLIC_ACCESS }
         - { path: ^/login$, roles: PUBLIC_ACCESS }
         - { path: ^/login/passkey/, roles: PUBLIC_ACCESS }
         - { path: ^/health$, roles: PUBLIC_ACCESS }

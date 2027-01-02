@@ -198,6 +198,13 @@ $extraAdmins = [
         'password' => $adminPassword,
         'totpSecret' => 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
     ],
+    'emailTemplates' => [
+        'id' => '00000000-0000-4000-8000-000000000017',
+        'username' => 'admin_email_templates',
+        'email' => 'admin-email-templates@example.test',
+        'password' => $adminPassword,
+        'totpSecret' => 'MZXW6YTBOI5W43TBMZXW6YTBOI5W43TB',
+    ],
 ];
 
 $adminHash = password_hash($adminPassword, PASSWORD_BCRYPT, ['cost' => 4]);
@@ -611,6 +618,11 @@ $fixture = [
             'email' => $extraAdmins['finance']['email'],
             'password' => $extraAdmins['finance']['password'],
             'totpSecret' => $extraAdmins['finance']['totpSecret'],
+        ],
+        'emailTemplates' => [
+            'email' => $extraAdmins['emailTemplates']['email'],
+            'password' => $extraAdmins['emailTemplates']['password'],
+            'totpSecret' => $extraAdmins['emailTemplates']['totpSecret'],
         ],
     ],
     'permits' => [

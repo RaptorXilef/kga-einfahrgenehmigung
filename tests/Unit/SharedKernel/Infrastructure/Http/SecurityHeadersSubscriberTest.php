@@ -108,6 +108,18 @@ final class SecurityHeadersSubscriberTest extends TestCase
         }
     }
 
+    public function testCronEndpointsEnforceNoStoreAndNoReferrerHeaders(): void
+    {
+        $subscriber = new SecurityHeadersSubscriber('', 'prod');
+
+        foreach (['/api/cron/payment-reminders', '/api/cron/spam-sync'] as $path) {
+            $response = $this->dispatchResponse($subscriber, $path);
+            self::assertSame('no-store, private', $response->headers->get('Cache-Control'));
+            self::assertSame('no-referrer', $response->headers->get('Referrer-Policy'));
+            self::assertSame('DENY', $response->headers->get('X-Frame-Options'));
+        }
+    }
+
     private function dispatchResponse(SecurityHeadersSubscriber $subscriber, string $path): Response
     {
         $kernel = $this->createStub(HttpKernelInterface::class);

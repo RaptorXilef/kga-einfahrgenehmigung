@@ -310,6 +310,37 @@ Doctrine `DATETIME_IMMUTABLE` speichert Zeitstempel ohne Zeitzonen-Offset und hy
 2. **Explizite UTC-Normalisierung bei Doctrine-Hydration:** In `PermitFinanceAdapter` normalisiert `asUtc(\DateTimeImmutable $dateTime)` (analog zu `AuditLogEntity::getOccurredAtUtc()`) jedes Doctrine-hydrierte `DATETIME_IMMUTABLE`-Objekt ueber `new \DateTimeImmutable($dateTime->format('Y-m-d H:i:s'), new \DateTimeZone('UTC'))`. Skalarabfragen (`findFinanceRevenueScalarRows`, `findOpenReceivablesScalarRows`, `findFinanceCandidateMetadata`) nutzen `parseUtcDatetime($raw, $utcTz)` bzw. `parseBerlinDate($raw, $berlinTz)`.
 3. **Zero-Decryption-Vorabfragen:** `findFinanceRevenueScalarRows()` und `findOpenReceivablesScalarRows()` sowie `findFinanceCandidateMetadata()` projizieren ausschliesslich nicht-personenbezogene Spalten per DBAL; `findByIdsPreservingOrder()` laedt anschliessend nur die aktuell angezeigte Seite (`<= 25` Entities) in einer einzelnen Query.
 
+## Reiner `System/Domain` E-Mail-Vorlagen-Rechenkern & `email_templates` (Phase 5B)
+
+Alle Klassen unter `src/System/Domain/` fuer die E-Mail-Vorlagen-Engine haben **0 Symfony- und 0 Doctrine-Abhaengigkeiten** (`SystemDomain` in `deptrac.yaml`, erfasst in `infection.json5`).
+
+### Klassen in `src/System/Domain/`
+
+| Klasse                         | Datei                                                | Aufgabe & Kerninvarianten                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------ | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EmailTemplateCatalog`         | `src/System/Domain/EmailTemplateCatalog.php`         | Zentrale Definition der 4 System-Vorlagen (`permit_verification`, `history_magic_link`, `payment_confirmed`, `payment_reminder`) inkl. deutscher Bezeichnung, Beschreibung, Standard-Betreff, Standard-Text und erlaubten Platzhaltern. API: `all()`, `has(string $key)`, `get(string $key)`.                                                |
+| `EmailTemplateDefinition`      | `src/System/Domain/EmailTemplateDefinition.php`      | Unveraenderliches `readonly`-DTO (`key`, `label`, `description`, `defaultSubject`, `defaultBody`, `placeholders`) mit `allowedPlaceholderNames()` und `sampleValues()`.                                                                                                                                                                      |
+| `EmailTemplatePlaceholder`     | `src/System/Domain/EmailTemplatePlaceholder.php`     | Unveraenderliches `readonly`-DTO (`name`, `description`, `sampleValue`).                                                                                                                                                                                                                                                                     |
+| `EmailTemplateRenderer`        | `src/System/Domain/EmailTemplateRenderer.php`        | Pure PHP Validierung (`validate()`) und Single-Pass-Substitution via `strtr()` (`render()`). Limits: `MAX_SUBJECT_LENGTH = 200`, `MAX_BODY_LENGTH = 10000` (UTF-8). Blockiert `\r`/`\n`/`\0` im Betreff, Nullbytes im Text, Twig-Steuerzeichen (`{%`, `%}`, `{#`, `#}`), verschachtelte/unvollstaendige Klammern und unbekannte Platzhalter. |
+| `RenderedEmailContent`         | `src/System/Domain/RenderedEmailContent.php`         | Unveraenderliches `readonly`-DTO (`subject`, `textBody`, `paragraphs`).                                                                                                                                                                                                                                                                      |
+| `EmailTemplateDomainException` | `src/System/Domain/EmailTemplateDomainException.php` | Fachliche Domain-Exception (`extends \DomainException`).                                                                                                                                                                                                                                                                                     |
+
+### Tabelle `email_templates` (`EmailTemplateEntity`, `Version20270106000200`)
+
+Speichert ausschliesslich **benutzerdefinierte Overrides**. Ist fuer einen `template_key` keine Zeile vorhanden, greift automatisch der Standardtext aus `EmailTemplateCatalog` (Clean-Fallback, Reset = `DELETE`).
+
+- **Spalten:**
+  - `template_key` (`VARCHAR(64) NOT NULL`, `PRIMARY KEY`)
+  - `subject_template` (`VARCHAR(255) NOT NULL`)
+  - `body_template` (MariaDB `LONGTEXT NOT NULL` / SQLite `CLOB NOT NULL`, keine SQL-`DEFAULT`-Klausel)
+  - `updated_by_user_id` (`VARCHAR(36) DEFAULT NULL`)
+  - `updated_at` (`DATETIME NOT NULL`, UTC; in `EmailTemplateEntity` explizit nach `UTC` normalisiert)
+- **Repository (`EmailTemplateRepository`):**
+  - `findByKey(string $templateKey): ?EmailTemplateEntity`
+  - `findAllIndexedByKey(): array` (einzelne Query `ORDER BY t.templateKey ASC` fuer `0` N+1 auf `/system/email-templates`)
+  - `save(EmailTemplateEntity $entity): void`
+  - `deleteByKey(string $templateKey): bool` (gibt `true` zurueck, wenn ein Override existierte und entfernt wurde)
+
 ## Weiterfuehrende Dokumente
 
 - [01 - Architektur und Vertical Slices](./01-architektur-und-slices.md)

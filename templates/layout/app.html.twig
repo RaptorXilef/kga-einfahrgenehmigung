@@ -16,8 +16,10 @@
   {% set can_view_finance = is_granted('finance.view') %}
   {% set can_manage_users = is_granted('system.users.manage') %}
   {% set can_manage_roles = is_granted('system.roles.manage') %}
+  {% set can_manage_settings = is_granted('system.settings.manage') %}
   {% set can_view_audit = is_granted('system.audit.view') %}
   {% set show_admin_group = can_manage_users or can_manage_roles %}
+  {% set show_system_group = can_manage_settings or can_view_audit %}
   {% set user_avatar_url = app.user is not null and app.user.avatarPath is not null
     ? path('app_avatar_show', {scope: 'user', id: app.user.id})
     : '/assets/img/icons/user.webp' %}
@@ -259,28 +261,49 @@
           </div>
         {% endif %}
 
-        {% if can_view_audit %}
+        {% if show_system_group %}
           <div class="nav-group">
             <p class="nav-group-label">System</p>
             <ul class="nav-list">
-              <li>
-                <a
-                  href="{{ path('app_system_audit_log') }}"
-                  class="nav-link{{ current_route starts with 'app_system_audit_log' ? ' is-active' : '' }}"
-                  {% if current_route starts with 'app_system_audit_log' %}aria-current="page"{% endif %}
-                  title="Protokoll"
-                >
-                  <span class="nav-link-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-                      <rect x="4" y="4" width="16" height="16" rx="2" />
-                      <path d="M8 9h8" />
-                      <path d="M8 13h8" />
-                      <path d="M8 17h5" />
-                    </svg>
-                  </span>
-                  <span class="nav-link-label">Protokoll</span>
-                </a>
-              </li>
+              {% if can_manage_settings %}
+                <li>
+                  <a
+                    href="{{ path('app_system_email_templates_index') }}"
+                    class="nav-link{{ current_route starts with 'app_system_email_templates' ? ' is-active' : '' }}"
+                    {% if current_route starts with 'app_system_email_templates' %}aria-current="page"{% endif %}
+                    title="E-Mail-Vorlagen"
+                  >
+                    <span class="nav-link-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="5" width="18" height="14" rx="2" />
+                        <path d="M3 7l9 6 9-6" />
+                      </svg>
+                    </span>
+                    <span class="nav-link-label">E-Mail-Vorlagen</span>
+                  </a>
+                </li>
+              {% endif %}
+
+              {% if can_view_audit %}
+                <li>
+                  <a
+                    href="{{ path('app_system_audit_log') }}"
+                    class="nav-link{{ current_route starts with 'app_system_audit_log' ? ' is-active' : '' }}"
+                    {% if current_route starts with 'app_system_audit_log' %}aria-current="page"{% endif %}
+                    title="Protokoll"
+                  >
+                    <span class="nav-link-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="4" y="4" width="16" height="16" rx="2" />
+                        <path d="M8 9h8" />
+                        <path d="M8 13h8" />
+                        <path d="M8 17h5" />
+                      </svg>
+                    </span>
+                    <span class="nav-link-label">Protokoll</span>
+                  </a>
+                </li>
+              {% endif %}
             </ul>
           </div>
         {% endif %}

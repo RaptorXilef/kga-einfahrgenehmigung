@@ -98,7 +98,8 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
             || $path === '/check'
             || str_starts_with($path, '/check/')
             || $path === '/history'
-            || str_starts_with($path, '/history/');
+            || str_starts_with($path, '/history/')
+            || str_starts_with($path, '/api/cron/');
     }
 
     /**

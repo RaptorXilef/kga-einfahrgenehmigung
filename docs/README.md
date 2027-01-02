@@ -16,6 +16,7 @@ Zentrale Dokumentationsuebersicht fuer den Clean-Room-Neubau der **KGA Einfahrge
   - [07 - Gutscheine verwalten und einloesen](./benutzerhandbuch/07-gutscheine-verwalten-und-einloesen.md)
   - [08 - Meine Genehmigungen und Verlauf (`/history`)](./benutzerhandbuch/08-meine-genehmigungen-und-verlauf.md)
   - [09 - Finanzen, Mahnwesen und Auswertungen](./benutzerhandbuch/09-finanzen-mahnwesen-und-auswertungen.md)
+  - [10 - E-Mail-Vorlagen verwalten](./benutzerhandbuch/10-e-mail-vorlagen-verwalten.md)
 - [Entwickler-Dokumentation](./entwickler/README.md) - Architektur, Sicherheit, Frontend/CSP, Quality-Gates, Migrationen und Shared-Webhosting-/VServer-Deployment
   - [01 - Architektur und Vertical Slices](./entwickler/01-architektur-und-slices.md)
   - [02 - Domain-Rechenkern und Datenmodell](./entwickler/02-domain-rechenkern-und-datenmodell.md)

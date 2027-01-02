@@ -34,6 +34,7 @@ Dieses Dokument beschreibt die Sicherheitsarchitektur der **KGA Einfahrgenehmigu
   - `^/history(/|$)` -> `PUBLIC_ACCESS`
   - `^/api/permit/` -> `PUBLIC_ACCESS`
   - `^/api/cron/spam-sync$` -> `PUBLIC_ACCESS` (fail-closed per `X-Cron-Token` im Controller)
+  - `^/api/cron/payment-reminders$` -> `PUBLIC_ACCESS` (fail-closed per `X-Cron-Token` im Controller)
   - `^/login$` -> `PUBLIC_ACCESS`
   - `^/login/passkey/` -> `PUBLIC_ACCESS`
   - `^/health$` -> `PUBLIC_ACCESS`
@@ -308,7 +309,7 @@ Verbindliche Sicherheits- und Datenschutz-Invariante fuer alle bestehenden und k
 - **Framing:** `X-Frame-Options: DENY` (ausser wenn `/embed` eine gueltige `frame-ancestors`-Allowlist nutzt).
 - **Weitere Header:**
   - `X-Content-Type-Options: nosniff`
-  - `Referrer-Policy: strict-origin-when-cross-origin` (auf `/verify`, `/verify/*`, `/check`, `/check/*`, **`/history`** und **`/history/*`**: **`no-referrer`**)
+  - `Referrer-Policy: strict-origin-when-cross-origin` (auf `/verify`, `/verify/*`, `/check`, `/check/*`, **`/history`**, **`/history/*`** und **`/api/cron/*`**: **`no-referrer`**)
   - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`
 - **`Cache-Control: no-store, private` + `Pragma: no-cache`** fuer sensible Praefixe:
   - `/login`, `/logout`, `/health`, `/verify`, `/check`, **`/history`**, `/permits`, `/permit`, **`/vouchers`**, **`/finance`**, **`/reports`**, `/checkout`, `/success`, `/forgot-password`, `/reset-password`, `/admin`, `/account`, **`/api`**, `/dashboard`, `/profile`, `/users`, `/roles`, `/avatars`, **`/system`**.
@@ -403,6 +404,35 @@ Alle Sicherheitsinvarianten fuer den passwortlosen Paechter-Verlauf (`PermitHist
   - `history.logout` (`context: {}`).
   - Weder rohe Tokens noch E-Mail-Adressen oder andere Klartext-PII landen in `audit_logs`.
 - **Firewall-Freigabe:** `^/history(/|$)` ist in `config/packages/security.yaml` als `PUBLIC_ACCESS` konfiguriert; die Autorisierung erfolgt strikt ueber den Session-Grant und die Ownership-Pruefung.
+
+## Zero-SSTI & Zero-Header-Injection E-Mail-Vorlagen & Cron-Zahlungserinnerungen (Phase 5B)
+
+### Zero-SSTI & Zero-Header-Injection E-Mail-Template-Engine (`EmailTemplateRenderer`)
+
+- **Kein Twig-`createTemplate()` / kein Code-Parsing:** Benutzerdefinierte E-Mail-Vorlagen aus der Datenbank (`email_templates`) werden **niemals** von Twig kompiliert oder ausgefuehrt. Die Ersetzung erfolgt ausschliesslich ueber reines PHP **Single-Pass-`strtr()`** (`EmailTemplateRenderer::render()`), sodass ein von Antragstellern gelieferter Platzhalterwert wie `{{other_key}}` **niemals rekursiv oder doppelt expandiert** wird.
+- **Strikte Whitelist-Validierung (`EmailTemplateRenderer::validate()`):**
+  - Erlaubt ausschliesslich exakte `{{name}}`-Platzhalter aus der jeweiligen `EmailTemplateDefinition` (keine Leerzeichen wie `{{ name }}`, keine Ausdruecke wie `{{ 7*7 }}`).
+  - Weist Twig-Steuerzeichen (`{%`, `%}`, `{#`, `#}`) explizit mit `EmailTemplateDomainException` (HTTP `422`) ab.
+  - Weist verschachtelte oder unvollstaendige Klammern (`{{{`, `}}}`, uebrig gebliebene `{{` oder `}}`) explizit ab.
+- **Zero-Header-Injection & Laengenlimits:**
+  - Betreffzeilen duerfen kein `\r`, `\n` oder `\0` enthalten (`validate()` lehnt ab; `render()` entfernt `\r`, `\n`, `\0` zusaetzlich als Defense-in-Depth).
+  - Textkoerper lehnen `\0` ab und normalisieren `\r\n`/`\r` auf `\n`.
+  - Strikte UTF-8-Zeichenlimits: `MAX_SUBJECT_LENGTH = 200`, `MAX_BODY_LENGTH = 10000`.
+- **Semantischer Auto-Escaped-Wrapper (`templates/emails/rendered_template.html.twig`):**
+  - Alle vier ausgehenden transaktionalen E-Mails werden ueber dieses eine minimale HTML-Wrapper-Template gerendert (`0 |raw`, `0 <style>`, `0 Inline-style=`). Eingegebenes HTML in Vorlagen oder Platzhalterwerten wird von Twig automatisch escaped.
+- **Admin-Sicherheit & Nicht-PII-Audit (`EmailTemplateController`, `EmailTemplateAdminService`):**
+  - Klassenweites `#[IsGranted('system.settings.manage')]`, eigene CSRF-Tokens pro Vorlage (`email_template_edit_<key>`, `email_template_reset_<key>`), Vorschau als nicht-persistierender `POST` (`intent=preview`).
+  - Nicht-PII-Audit-Events: `system.email_template.updated` (`template_key`) und `system.email_template.reset` (`template_key`, `was_customized`).
+
+### Fail-Closed Cron-Endpunkt `POST /api/cron/payment-reminders` (`PaymentRemindersCronController`)
+
+- **Firewall & Rate-Limit:** `^/api/cron/payment-reminders$` ist in `config/packages/security.yaml` auf `PUBLIC_ACCESS` gesetzt; der Rate-Limiter `cron_payment_reminders` begrenzt auf `10 / 15 minutes` (`sliding_window`, SHA-256-gehashte Client-IP). `GET` wird mit HTTP `405` abgewiesen.
+- **Fail-Closed Token-Pruefung:**
+  - Verlangt `APP_CRON_TOKEN` mit mindestens `16` Zeichen (`MIN_CRON_TOKEN_LENGTH = 16`); leer oder zu kurz -> HTTP `403 cron_not_configured`.
+  - Lehnt **jede** Anfrage mit URL-Query-Parametern (`$request->query->count() > 0`) pauschal mit HTTP `403` ab und auditiert `system.cron.unauthorized` (`reason_code: query_params_forbidden`).
+  - Akzeptiert das Geheimnis ausschliesslich im HTTP-Header `X-Cron-Token` und vergleicht zeitkonstant via `hash_equals()` (Fehler -> HTTP `403` + `system.cron.unauthorized`, `reason_code: invalid_header_token`).
+- **Response-Header (`/api/cron/`):** `SecurityHeadersSubscriber` erzwingt auf allen `/api/cron/`-Pfaden `Cache-Control: no-store, private`, `Pragma: no-cache`, `Referrer-Policy: no-referrer` und `X-Frame-Options: DENY`.
+- **Audit-Akteur & Datenschutz:** Ausfuehrungen ueber HTTP laufen mit `AuditActor::systemCron('http_cron')`, CLI-Laeufe mit `AuditActor::systemCron('cli')` (`AuditActorType::SYSTEM_CRON`, **0 Klartext-PII** im Audit-Log).
 
 ## Ausblick (Folgephasen)
 

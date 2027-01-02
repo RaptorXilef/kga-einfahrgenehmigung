@@ -1,0 +1,181 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}{{ definition.label }} - E-Mail-Vorlagen - KGA Einfahrgenehmigung{% endblock %}
+{% block topbar_title %}E-Mail-Vorlage bearbeiten{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-title">{{ definition.label }}</h1>
+      <p class="page-subtitle">{{ definition.description }}</p>
+    </div>
+
+    <div class="filter-actions">
+      <a href="{{ path('app_system_email_templates_index') }}" class="btn btn-secondary">
+        Zurueck zur Uebersicht
+      </a>
+    </div>
+  </header>
+
+  <section class="card section-gap" aria-labelledby="email-template-form-heading">
+    <div class="card-header-row">
+      <h2 id="email-template-form-heading" class="card-title">Vorlage bearbeiten</h2>
+      <div>
+        {% if is_customized %}
+          <span class="badge badge-info">Angepasst</span>
+          {% if updated_at is not null %}
+            <span class="table-subtext tabular-nums">
+              Stand: {{ updated_at|date('d.m.Y H:i', app_timezone) }} Uhr
+            </span>
+          {% endif %}
+        {% else %}
+          <span class="badge badge-neutral">Standard</span>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if validation_error is not null %}
+      <div class="flash-banner flash-danger auth-alert" role="alert">
+        <p class="flash-text">{{ validation_error }}</p>
+      </div>
+    {% endif %}
+
+    {% if preview_updated %}
+      <div class="flash-banner flash-info auth-alert" role="status">
+        <p class="flash-text">Vorschau wurde mit dem aktuellen Entwurf aktualisiert (noch nicht gespeichert).</p>
+      </div>
+    {% endif %}
+
+    <form
+      method="post"
+      action="{{ path('app_system_email_templates_edit', {key: definition.key}) }}"
+      class="stack-form"
+    >
+      <input type="hidden" name="_token" value="{{ csrf_token('email_template_edit_' ~ definition.key) }}">
+
+      <div class="form-field">
+        <label for="email-template-subject" class="form-label">Betreff</label>
+        <input
+          id="email-template-subject"
+          name="subject_template"
+          type="text"
+          value="{{ subject_template }}"
+          maxlength="200"
+          required
+          class="form-input"
+        >
+        <p class="table-subtext">Einzeilig, maximal 200 Zeichen. Nur freigegebene Platzhalter sind erlaubt.</p>
+      </div>
+
+      <div class="form-field">
+        <label for="email-template-body" class="form-label">Nachrichtentext (Klartext mit Absaetzen)</label>
+        <textarea
+          id="email-template-body"
+          name="body_template"
+          rows="12"
+          maxlength="10000"
+          required
+          class="form-input email-template-textarea"
+        >{{ body_template }}</textarea>
+        <p class="table-subtext">
+          Leerzeilen trennen Absaetze in der automatisch geschuetzten HTML- und Text-E-Mail. HTML-Tags werden als Klartext dargestellt.
+        </p>
+      </div>
+
+      <div class="filter-actions">
+        <button type="submit" name="intent" value="save" class="btn btn-primary">
+          Vorlage speichern
+        </button>
+        <button type="submit" name="intent" value="preview" class="btn btn-secondary">
+          Vorschau aktualisieren
+        </button>
+        {% if is_customized %}
+          <button
+            type="button"
+            class="btn btn-danger"
+            data-row-dialog-target="email-template-reset-dialog"
+          >
+            Auf Standard zuruecksetzen
+          </button>
+        {% endif %}
+      </div>
+    </form>
+  </section>
+
+  <section class="card section-gap" aria-labelledby="email-template-preview-heading" data-email-template-preview>
+    <h2 id="email-template-preview-heading" class="card-title">Sichere Vorschau (mit Beispieldaten)</h2>
+    <div class="email-preview-box">
+      <p class="email-preview-subject">
+        <strong>Betreff:</strong> {{ preview.subject }}
+      </p>
+      <div class="email-preview-body">
+        {% for paragraph in preview.paragraphs %}
+          <p class="email-preview-paragraph">
+            {% for line in paragraph|split('\n') %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}
+          </p>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="card table-card" aria-labelledby="email-template-placeholders-heading">
+    <h2 id="email-template-placeholders-heading" class="card-title">Erlaubte Platzhalter</h2>
+    <p class="card-text">
+      Unbekannte Platzhalter oder Template-Steuerzeichen werden beim Speichern und in der Vorschau aus Sicherheitsgruenden abgelehnt.
+    </p>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Platzhalter</th>
+            <th scope="col">Bedeutung</th>
+            <th scope="col">Beispielwert</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for placeholder in definition.placeholders %}
+            <tr>
+              <td data-label="Platzhalter">
+                <code class="placeholder-token">{{ '{{' ~ placeholder.name ~ '}}' }}</code>
+              </td>
+              <td data-label="Bedeutung">{{ placeholder.description }}</td>
+              <td data-label="Beispielwert">
+                <span class="email-template-sample">{{ placeholder.sampleValue }}</span>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {% if is_customized %}
+    <dialog
+      id="email-template-reset-dialog"
+      class="app-dialog"
+      aria-labelledby="email-template-reset-title"
+    >
+      <form
+        method="post"
+        action="{{ path('app_system_email_templates_reset', {key: definition.key}) }}"
+        class="stack-form"
+      >
+        <input type="hidden" name="_token" value="{{ csrf_token('email_template_reset_' ~ definition.key) }}">
+
+        <div class="dialog-header">
+          <h2 id="email-template-reset-title" class="dialog-title">Vorlage zuruecksetzen</h2>
+        </div>
+
+        <p class="card-text">
+          Moechten Sie die benutzerdefinierte Vorlage <strong>{{ definition.label }}</strong> wirklich entfernen
+          und wieder den unveraenderten Standardtext verwenden?
+        </p>
+
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          <button type="submit" class="btn btn-danger">Auf Standard zuruecksetzen</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+{% endblock %}

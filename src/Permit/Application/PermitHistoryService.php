@@ -8,6 +8,7 @@ use App\Contracts\Audit\AuditActor;
 use App\Contracts\Audit\AuditEntry;
 use App\Contracts\Audit\AuditLoggerInterface;
 use App\Contracts\Crypto\BlindIndexInterface;
+use App\Contracts\Mail\EmailTemplateRendererInterface;
 use App\Permit\Domain\PermitBlindIndexContext;
 use App\Permit\Infrastructure\Persistence\Entity\HistoryAccessTokenEntity;
 use App\Permit\Infrastructure\Persistence\Entity\PermitEntity;
@@ -37,6 +38,7 @@ final readonly class PermitHistoryService
         private ClockInterface $clock,
         private MailerInterface $mailer,
         private Environment $twig,
+        private EmailTemplateRendererInterface $emailTemplateRenderer,
         private AuditLoggerInterface $auditLogger,
         #[Autowire(param: 'app.association_name')]
         private string $associationName,
@@ -85,30 +87,26 @@ final readonly class PermitHistoryService
         $accessUrl = sprintf('%s/history/access?token=%s', rtrim(trim($baseUrl), '/'), rawurlencode($rawToken));
         $expiresAtLocal = $tokenEntity->getExpiresAt()->setTimezone(AppTimezone::default())->format('d.m.Y H:i');
 
-        $htmlBody = $this->twig->render('emails/history_magic_link.html.twig', [
-            'association_name' => $this->associationName,
-            'access_url' => $accessUrl,
-            'expires_at' => $expiresAtLocal,
-            'ttl_minutes' => self::TOKEN_TTL_MINUTES,
+        $rendered = $this->emailTemplateRenderer->render('history_magic_link', [
+            'vereinsname' => $this->associationName,
+            'link' => $accessUrl,
+            'ablauf_am' => $expiresAtLocal,
+            'gueltigkeit_minuten' => (string) self::TOKEN_TTL_MINUTES,
         ]);
 
-        $textBody = implode("\n", [
-            sprintf('%s - Ihr Zugangslink zu Ihren Einfahrgenehmigungen', $this->associationName),
-            '',
-            'Guten Tag,',
-            '',
-            'ueber folgenden persoenlichen Einmal-Link koennen Sie Ihre bisherigen Einfahrgenehmigungen einsehen und als PDF herunterladen:',
-            $accessUrl,
-            '',
-            sprintf('Dieser Link ist einmalig verwendbar und gueltig bis %s Uhr (%d Minuten).', $expiresAtLocal, self::TOKEN_TTL_MINUTES),
-            'Falls Sie keinen Zugangslink angefordert haben, koennen Sie diese E-Mail ignorieren.',
+        $htmlBody = $this->twig->render('emails/rendered_template.html.twig', [
+            'subject' => $rendered->subject,
+            'association_name' => $this->associationName,
+            'paragraphs' => $rendered->paragraphs,
+            'cta_url' => $accessUrl,
+            'cta_label' => 'Persoenlicher Zugangslink',
         ]);
 
         $message = (new Email())
             ->from(new Address($this->mailFrom, $this->associationName))
             ->to($email->toString())
-            ->subject(sprintf('[%s] Ihr Zugangslink zu Ihren Einfahrgenehmigungen', $this->associationName))
-            ->text($textBody)
+            ->subject($rendered->subject)
+            ->text($rendered->textBody)
             ->html($htmlBody);
 
         $this->mailer->send($message);

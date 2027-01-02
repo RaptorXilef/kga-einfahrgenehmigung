@@ -60,6 +60,7 @@ services:
     App\Contracts\Finance\FinancePermitPortInterface: '@App\Permit\Infrastructure\Finance\PermitFinanceAdapter'
     App\Contracts\Reporting\PermitPdfRendererInterface: '@App\Reporting\Infrastructure\Pdf\PermitPdfRenderer'
     App\Contracts\Reporting\FinanceCsvExporterInterface: '@App\Reporting\Infrastructure\Export\FinanceCsvExporter'
+    App\Contracts\Mail\EmailTemplateRendererInterface: '@App\System\Infrastructure\Mail\DatabaseEmailTemplateRenderer'
     App\SharedKernel\Infrastructure\Security\StepUpGuardInterface: '@App\Identity\Infrastructure\Security\StepUpService'
     App\Permit\Infrastructure\AntiSpam\DnsMxCheckerInterface: '@App\Permit\Infrastructure\AntiSpam\PhpDnsMxChecker'
 
@@ -90,6 +91,8 @@ services:
     App\Reporting\Domain\RevenueAnalyticsCalculator: ~
     App\Reporting\Domain\RevenueChartViewBuilder: ~
     App\Reporting\Domain\CsvFormulaSanitizer: ~
+    App\System\Domain\EmailTemplateCatalog: ~
+    App\System\Domain\EmailTemplateRenderer: ~
 
 when@test:
     parameters:

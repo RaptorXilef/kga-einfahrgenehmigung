@@ -2088,6 +2088,66 @@
     padding: var(--space-1) 0;
   }
 
+  .card-header-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+
+  .email-template-textarea {
+    min-height: 14rem;
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    resize: vertical;
+  }
+
+  .email-preview-box {
+    padding: var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .email-preview-subject {
+    margin: 0 0 var(--space-3);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: var(--text-sm);
+  }
+
+  .email-preview-body {
+    display: grid;
+    gap: var(--space-3);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+
+  .email-preview-paragraph {
+    margin: 0;
+  }
+
+  .email-template-subject-cell,
+  .email-template-sample {
+    overflow-wrap: anywhere;
+  }
+
+  .placeholder-token {
+    display: inline-block;
+    padding: 0.125rem var(--space-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-subtle);
+    color: var(--text-primary);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+  }
+
   @media screen and (max-width: 64rem) {
     .revenue-chart-grid-layout,
     .finance-breakdown-grid {

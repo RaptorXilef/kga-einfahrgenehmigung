@@ -76,6 +76,8 @@ Oben rechts auf `/finance` finden berechtigte Personen (`finance.mark_paid`) die
 
 Nach dem Versand informiert ein Hinweisbanner ueber die genaue Anzahl versendeter und uebersprungener Erinnerungen.
 
+**Automatischer Versand & anpassbare Texte:** Faellige Zahlungserinnerungen koennen zusaetzlich automatisch per zeitgesteuertem Cronjob (HTTP `POST /api/cron/payment-reminders` mit `X-Cron-Token` oder CLI `app:finance:send-payment-reminders`) ausgefuehrt werden. Die Texte von Zahlungsbestaetigungen (`payment_confirmed`) und Zahlungserinnerungen (`payment_reminder`) lassen sich unter **System -> E-Mail-Vorlagen** individuell anpassen; Details finden Sie in [10 - E-Mail-Vorlagen verwalten](./10-e-mail-vorlagen-verwalten.md).
+
 ## CSV- und DATEV-Export fuer Excel und Buchhaltung
 
 Konten mit `finance.export` und `privacy.finance.view` sehen rechts in der Filterleiste den Bereich **CSV / DATEV Export**:

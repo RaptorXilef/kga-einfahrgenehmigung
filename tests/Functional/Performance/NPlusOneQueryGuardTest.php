@@ -24,6 +24,8 @@ use App\SharedKernel\Domain\LicensePlate;
 use App\SharedKernel\Domain\PlotNumber;
 use App\SharedKernel\Domain\Time\AppTimezone;
 use App\SharedKernel\Domain\VoucherCode;
+use App\System\Domain\EmailTemplateCatalog;
+use App\System\Infrastructure\Persistence\Entity\EmailTemplateEntity;
 use App\Tests\Functional\DatabaseWebTestCase;
 use App\Tests\Support\Doctrine\SqlQueryCounter;
 use App\Voucher\Domain\VoucherDiscountType;
@@ -333,6 +335,37 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
             $financeQueriesBaseline,
             $counter->getCount(),
             'Expected delta === 0 SQL queries on /finance when scaling permits.',
+        );
+
+        // Email templates overview (/system/email-templates) scaling guard: 0 overrides vs 4 overrides -> delta === 0!
+        $counter->start();
+        $this->client->request('GET', '/system/email-templates');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $emailTemplatesBaseline = $counter->getCount();
+        self::assertLessThanOrEqual(4, $emailTemplatesBaseline);
+
+        $templateCatalog = new EmailTemplateCatalog();
+        foreach ($templateCatalog->all() as $definition) {
+            $this->entityManager->persist(new EmailTemplateEntity(
+                templateKey: $definition->key,
+                subjectTemplate: $definition->defaultSubject,
+                bodyTemplate: $definition->defaultBody,
+                updatedByUserId: null,
+                updatedAt: $this->clock->now(),
+            ));
+        }
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $counter->start();
+        $this->client->request('GET', '/system/email-templates');
+        $counter->stop();
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame(
+            $emailTemplatesBaseline,
+            $counter->getCount(),
+            'Expected delta === 0 SQL queries on /system/email-templates when scaling DB overrides.',
         );
     }
 

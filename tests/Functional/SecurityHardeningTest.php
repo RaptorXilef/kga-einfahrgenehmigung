@@ -114,6 +114,8 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
             '/account/security',
             '/account/step-up',
             '/system/audit-log',
+            '/system/email-templates',
+            '/system/email-templates/payment_reminder/edit',
             '/permits',
             '/permits/lookup',
             '/permits/create',
@@ -154,6 +156,16 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
 
         $this->client->request('GET', '/logout');
         self::assertSame(405, $this->client->getResponse()->getStatusCode());
+
+        // Cron payment-reminders must reject GET (405) and fail closed on POST with no-store + no-referrer.
+        $this->client->request('GET', '/api/cron/payment-reminders');
+        self::assertSame(405, $this->client->getResponse()->getStatusCode());
+
+        $this->client->request('POST', '/api/cron/payment-reminders');
+        $cronResp = $this->client->getResponse();
+        self::assertSame(403, $cronResp->getStatusCode());
+        self::assertStringContainsString('no-store', (string) $cronResp->headers->get('Cache-Control', ''));
+        self::assertSame('no-referrer', $cronResp->headers->get('Referrer-Policy'));
     }
 
     public function testHistoryRoutesEnforceNoReferrerNoStoreAndFailClosedPdfAccess(): void

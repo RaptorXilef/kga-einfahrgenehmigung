@@ -36,6 +36,10 @@ framework:
             policy: sliding_window
             limit: 10
             interval: '15 minutes'
+        cron_payment_reminders:
+            policy: sliding_window
+            limit: 10
+            interval: '15 minutes'
         history_request:
             policy: sliding_window
             limit: 5

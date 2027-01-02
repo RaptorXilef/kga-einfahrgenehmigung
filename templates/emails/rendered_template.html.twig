@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8">
+    <title>{{ subject }}</title>
+  </head>
+  <body>
+    <h1>{{ association_name }}</h1>
+    {% for paragraph in paragraphs %}
+      <p>
+        {% for line in paragraph|split('\n') %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}
+      </p>
+    {% endfor %}
+    {% if cta_url is defined and cta_url is not null and cta_url != '' %}
+      <p>
+        <strong>{{ cta_label|default('Direktlink') }}:</strong><br>
+        <a href="{{ cta_url }}">{{ cta_url }}</a>
+      </p>
+    {% endif %}
+  </body>
+</html>

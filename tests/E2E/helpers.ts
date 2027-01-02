@@ -24,6 +24,7 @@ export interface E2eFixture {
     passkey: AdminFixtureAccount;
     permits: AdminFixtureAccount;
     finance: AdminFixtureAccount;
+    emailTemplates: AdminFixtureAccount;
   };
   permits: {
     activePkwId: string;
